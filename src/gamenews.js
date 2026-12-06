@@ -31,7 +31,7 @@ const impact = l => l.pts + l.reb + 1.5 * l.ast + 2 * l.stl + 2 * l.blk - l.tov;
 export const escapeMd = s => String(s ?? '').replace(/([\\*_~`|>[\]])/g, '\\$1');
 
 // The regular season table, ranked like the site's standings: matchup win %, game win %, point differential.
-async function standings(db, leagueId) {
+export async function standings(db, leagueId) {
   const rows = new Map((await db.all('SELECT id, name FROM teams WHERE league_id = ?', leagueId))
     .map(t => [t.id, { id: t.id, name: t.name, gp: 0, w: 0, l: 0, diff: 0, sw: 0, sl: 0 }]));
   const series = await db.all("SELECT id, home_team_id, away_team_id FROM series WHERE league_id = ? AND stage = 'regular'", leagueId);

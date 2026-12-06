@@ -1,6 +1,7 @@
 import { ROSTER_SLOTS } from './seed.js';
 import { otherTeamInLeague, lockRosters, recordSiteSave, setStaff, teamStaff, siteRelease } from './roster.js';
 import { STAT_KEYS, UserError, saveGame, deleteGame, playerIdForTag, fillRosters } from './league.js';
+import { schedulingTeams } from './schedule.js';
 
 const sumCols = STAT_KEYS.map(k => `SUM(b.${k})::int AS ${k}`).join(', ');
 
@@ -38,10 +39,13 @@ async function getSetting(db, key) {
 
 // `userId` is the users.id of the Discord account logged in on this browser, if any.
 // roleTeams: teams this person manages through their Discord roles. adminVia: 'password', 'discord' or null.
-export async function bootstrap(db, { admin, userId = null, discordLogin = false, roleTeams = [], roleLogin = false, adminVia = admin ? 'password' : null, rolesExpired = false }) {
+// scheduling: { tz, staffTeams } when the scheduling pages are on (src/schedule.js), else null.
+export async function bootstrap(db, { admin, userId = null, discordLogin = false, roleTeams = [], roleLogin = false, adminVia = admin ? 'password' : null, rolesExpired = false, scheduling = null }) {
   const user = userId ? await db.get('SELECT discord_id, discord_name FROM users WHERE id = ?', userId) : null;
   // The teams this person owns: they can manage those rosters on the site. Captains cannot.
   const manages = user ? [...new Set([...(await db.all("SELECT team_id FROM team_staff WHERE discord_id = ? AND role = 'owner'", user.discord_id)).map(r => r.team_id), ...roleTeams])] : [];
+  // The teams whose games they schedule: owners and captains.
+  const schedules = scheduling && user ? await schedulingTeams(db, { discordId: user.discord_id, teams: scheduling.staffTeams }) : [];
   // Their claimed profile, or (before claiming) an unclaimed record with their Discord name to suggest.
   const claimed = user ? await db.get('SELECT id FROM players WHERE discord_id = ?', user.discord_id) : null;
   // An account with a profile can still ask for a second record (approving merges the two).
@@ -71,7 +75,9 @@ export async function bootstrap(db, { admin, userId = null, discordLogin = false
       // role_login: Discord roles decide commissioner and owner access. roles_expired: log in again to renew them.
       role_login: roleLogin, admin_via: adminVia, roles_expired: rolesExpired,
       player_id: claimed?.id ?? null, pending_id: pending?.player_id ?? null, suggest_id: suggest?.id ?? null,
+      scheduling: Boolean(scheduling), schedules,
     },
+    league_tz: scheduling?.tz ?? null,
   };
 }
 
@@ -421,7 +427,8 @@ export async function saveRules(db, body) {
 
 export const EXPORT_TABLES = ['leagues', 'teams', 'players', 'roster_slots', 'weeks', 'series', 'games', 'box_scores',
   'registrations', 'news', 'award_votes', 'settings', 'users', 'team_members', 'queue_entries', 'matches', 'match_results', 'scrim_box_scores',
-  'solo_matches', 'solo_queue_entries', 'solo_box_scores', 'roster_moves', 'team_staff', 'profile_claims', 'player_aliases'];
+  'solo_matches', 'solo_queue_entries', 'solo_box_scores', 'roster_moves', 'team_staff', 'profile_claims', 'player_aliases',
+  'player_availability', 'availability_overrides', 'schedule_requests'];
 
 export async function exportAll(db) {
   const out = { exported_at: new Date().toISOString() };

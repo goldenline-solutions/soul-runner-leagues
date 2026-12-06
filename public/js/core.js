@@ -176,6 +176,12 @@ export function gameOfTheWeek(league) {
 
 export const pad2 = n => String(n).padStart(2, '0');
 
+// A game time in the visitor's own time zone: "Sat, Dec 5 · 8:00 PM".
+export function gameTime(iso) {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })} · ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`;
+}
+
 export function ratio(made, att) {
   return att ? `${((made / att) * 100).toFixed(1)}%` : '—';
 }

@@ -14,6 +14,8 @@ import scrim from './scrim.js';
 import solo from './solo.js';
 import roster from './roster.js';
 import gamenews from './gamenews.js';
+import scheduleFeature from './schedule.js';
+import { schedulingOn, leagueTz } from '../src/schedule.js';
 
 const FEATURES = [boxscore, scrim, solo, roster, gamenews];
 // What the scrim and solo queues need in their channels (the pinned live message, the private match
@@ -25,6 +27,8 @@ const PERMISSIONS = P.ManageRoles | P.ViewChannel | P.SendMessages | P.EmbedLink
 const envFile = process.argv[2] || '.env';
 loadEnv(resolve(root, envFile));
 const env = process.env;
+// Scheduling (/schedule, game time requests, game day previews) is on only with SCHEDULING=1.
+if (schedulingOn(env)) FEATURES.push(scheduleFeature);
 if (!env.DISCORD_TOKEN) {
   console.error(`DISCORD_TOKEN is not set. Add the bot token to ${envFile} (see the Discord bot section of README.md).`);
   process.exit(1);
@@ -42,6 +46,9 @@ const ctx = {
   soloChannelId: env.SOLO_QUEUE_CHANNEL_ID || '', freeAgentRoleId: env.FREE_AGENT_ROLE_ID || '',
   guildId: env.DISCORD_GUILD_ID || '', rosterChannelId: env.ROSTER_LOG_CHANNEL_ID || '', newsChannelId: env.GAME_NEWS_CHANNEL_ID || '',
   commissionerRoleId: env.COMMISSIONER_ROLE_ID || '', ownerRoleId: env.OWNER_ROLE_ID || '', captainRoleId: env.CAPTAIN_ROLE_ID || '',
+  nudgeDaysBefore: /^[0-6]$/.test(env.NUDGE_DAYS_BEFORE ?? '') ? Number(env.NUDGE_DAYS_BEFORE) : 2, nudgeHour: /^([01]?\d|2[0-3])$/.test(env.NUDGE_HOUR ?? '') ? Number(env.NUDGE_HOUR) : 18,
+  scheduleChannelId: env.SCHEDULE_CHANNEL_ID || '', gameDayChannelId: env.GAME_DAY_CHANNEL_ID || '',
+  leagueTz: leagueTz(env), gameDayHour: Number(env.GAME_DAY_HOUR) >= 0 && Number(env.GAME_DAY_HOUR) <= 23 && env.GAME_DAY_HOUR !== '' && env.GAME_DAY_HOUR !== undefined ? Number(env.GAME_DAY_HOUR) : 10,
 };
 if (!ctx.ingest.apiKey) console.warn('OPENAI_API_KEY is not set: /boxscore will answer that screenshot reading is not set up.');
 

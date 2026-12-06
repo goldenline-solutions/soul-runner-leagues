@@ -1,7 +1,7 @@
 // Score ticker under the header: the latest final scores (each one opens its box score), plus this
 // weekend's matchups that have not been played yet. It rolls right to left without stopping; it holds
 // still under the pointer or keyboard focus, has a Pause button, and can be swiped or scrolled.
-import { store, esc, $, pad2, teamName, gameWinner, currentWeek, leagueRoute, leagueShort } from './core.js';
+import { store, esc, $, pad2, teamName, gameWinner, currentWeek, leagueRoute, leagueShort, gameTime } from './core.js';
 
 const MAX_FINALS = 24;
 const FEW = 8;           // with fewer finals than this, upcoming matchups fill the strip
@@ -24,7 +24,7 @@ function upcomingItem(s, cw) {
   const league = store.data.leagueById.get(s.league_id);
   const row = side => `<span class="tk-row"><span>${esc(teamName(s[`${side}_team_id`]) || 'TBD')}</span></span>`;
   return `<a class="tk" href="#${leagueRoute(s.league_id, 'schedule')}" title="Open the schedule">
-    <span class="tk-meta"><b>${esc(leagueShort(league).toUpperCase())}</b> WK ${pad2(cw.week.number)} <em class="soon">${cw.live ? 'THIS WEEKEND' : esc(cw.week.date_label).toUpperCase()}</em></span>
+    <span class="tk-meta"><b>${esc(leagueShort(league).toUpperCase())}</b> WK ${pad2(cw.week.number)} <em class="soon">${s.scheduled_at ? esc(gameTime(s.scheduled_at)).toUpperCase() : cw.live ? 'THIS WEEKEND' : esc(cw.week.date_label).toUpperCase()}</em></span>
     ${row('home')}${row('away')}</a>`;
 }
 

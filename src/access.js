@@ -1,6 +1,7 @@
 // What a person logged in with Discord may do on the site, from their roles in the league's server:
 //   the Commissioner role                      -> commissioner (every commissioner page and action)
 //   the Owner role + a team's role             -> manages that team's roster (captains do not)
+//   the Owner or Captain role + a team's role  -> schedules that team's games (src/schedule.js)
 // Role ids come from .env (COMMISSIONER_ROLE_ID, OWNER_ROLE_ID) or, when not set
 // there, from what /roster autoroles saved. Team roles are teams.discord_role_id.
 //
@@ -11,20 +12,21 @@ import { savedRoles } from './roster.js';
 
 export const REFRESH_MS = 10 * 60e3;
 export const ROLE_TTL_MS = 12 * 3600e3;
-const NONE = { user: null, commissioner: false, teams: [], expired: false };
+const NONE = { user: null, commissioner: false, teams: [], staffTeams: [], expired: false };
 
 export async function roleIds(db, env) {
   const saved = await savedRoles(db);
   return {
     commissioner: env.COMMISSIONER_ROLE_ID || saved.commissioner || '',
     owner: env.OWNER_ROLE_ID || saved.owner || '',
+    captain: env.CAPTAIN_ROLE_ID || saved.captain || '',
   };
 }
 
 export const saveRoles = (db, userId, roles) => db.run('UPDATE users SET discord_roles = ?, roles_checked_at = now() WHERE id = ?',
   JSON.stringify(roles), userId);
 
-// { user, commissioner, teams: [team ids], expired }. expired: the roles are too old to count and
+// { user, commissioner, teams: [team ids they own], staffTeams: [team ids they own or captain], expired }. expired: the roles are too old to count and
 // could not be re-read, so the person has to log in again to get their access back.
 export async function accessFor(db, env, discord, userId, now = Date.now()) {
   if (!userId) return NONE;
@@ -44,8 +46,8 @@ export async function accessFor(db, env, discord, userId, now = Date.now()) {
 
   const ids = await roleIds(db, env);
   const has = id => Boolean(id) && roles.includes(id);
-  const teams = has(ids.owner)
+  const held = has(ids.owner) || has(ids.captain)
     ? (await db.all('SELECT id, discord_role_id FROM teams WHERE discord_role_id IS NOT NULL')).filter(t => roles.includes(t.discord_role_id)).map(t => t.id)
     : [];
-  return { user, commissioner: has(ids.commissioner), teams, expired: expired && Boolean(user.discord_roles) };
+  return { user, commissioner: has(ids.commissioner), teams: has(ids.owner) ? held : [], staffTeams: held, expired: expired && Boolean(user.discord_roles) };
 }

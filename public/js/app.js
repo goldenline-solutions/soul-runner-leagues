@@ -4,12 +4,14 @@ import * as v from './views.js';
 import { scorer } from './scorer.js';
 import { desk } from './desk.js';
 import { renderTicker } from './ticker.js';
+import { scheduling } from './scheduling.js';
 
 // [route, page title, view, options]
 //   nav:   shorter label for the nav bar
 //   under: no nav item of its own; highlights that route's item instead (league switch pages)
 //   staff: nav item only shows for the commissioner (the page itself still opens, with a login form)
 //   admin: commissioner only
+//   when:  the page exists only while this returns true
 // A league's landing page. 'affiliate' is the G-League's id in the database.
 const leaguePage = id => Object.assign(() => v.league(id), { after: el => v.league.after(id, el) });
 
@@ -21,6 +23,7 @@ const PAGES = [
   ['gleagueTeams', 'G-League Teams', () => v.teams('affiliate'), { under: 'premierTeams' }],
   ['schedule', 'Premier: Season 1', () => v.schedule('premier'), { nav: 'Schedule' }],
   ['gleagueSchedule', 'G-League: Season 1', () => v.schedule('affiliate'), { under: 'schedule' }],
+  ['scheduling', 'Scheduling', scheduling, { when: () => store.data.me.scheduling }],
   ['standings', 'Standings', v.standingsView],
   ['stats', 'Player Stats', v.stats],
   ['awards', 'Awards Race', v.awards],
@@ -60,11 +63,12 @@ function renderNav(active) {
     return `<a href="#${id}" class="${cls}${on ? ' active' : ''}" ${on ? 'aria-current="page"' : ''}>${esc(opt.nav || label)}</a>`;
   };
   const isStaff = p => p[3]?.admin || p[3]?.staff;
+  const shown = p => !p[3]?.under && (!p[3]?.when || p[3].when());
   // Commissioner links sit in the top bar on wide screens and at the end of the nav row on phones.
-  $('#nav').innerHTML = PAGES.filter(p => !p[3]?.under && !isStaff(p)).map(p => link(p)).join('')
+  $('#nav').innerHTML = PAGES.filter(p => shown(p) && !isStaff(p)).map(p => link(p)).join('')
     + (admin ? PAGES.filter(isStaff).map(p => link(p, 'staff-nav')).join('') : '') + discordButton('staff-nav');
   // Same links at the bottom of every page, so nobody has to scroll back up to change pages.
-  $('#footerNav').innerHTML = PAGES.filter(p => !p[3]?.under && (!isStaff(p) || admin))
+  $('#footerNav').innerHTML = PAGES.filter(p => shown(p) && (!isStaff(p) || admin))
     .map(p => link(p, isStaff(p) ? 'staff-foot' : '')).join('');
   const cw = currentWeek('premier');
   $('#headerMeta').innerHTML = (cw
@@ -108,7 +112,7 @@ function render() {
     location.replace(`#${MOVED[name]}${query.size ? `?${query}` : ''}`);
     return;
   }
-  const page = PAGES.find(p => p[0] === name);
+  const page = PAGES.find(p => p[0] === name && (!p[3]?.when || p[3].when()));
   const view = page?.[2] || HIDDEN[name] || v.overview;
   if (page?.[3]?.admin && !store.data.me.admin) {
     location.hash = '#game';

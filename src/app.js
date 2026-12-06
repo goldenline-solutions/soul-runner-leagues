@@ -9,6 +9,7 @@ import { playerArchetype } from './archetype.js';
 import { playerScouting } from './scouting.js';
 import { accessFor, saveRoles } from './access.js';
 import { discordOAuth } from './discord-oauth.js';
+import * as schedule from './schedule.js';
 
 export const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -34,6 +35,8 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
   });
   const ingest = ingestConfig(env);
   const discord = discordOAuth(env, fetchImpl);
+  // Scheduling (src/schedule.js) is off unless SCHEDULING=1.
+  const scheduling = schedule.schedulingOn(env), tz = schedule.leagueTz(env);
 
   // [method, pattern, handler, options]. Handlers receive ctx and return JSON-able data.
   const routes = [
@@ -42,6 +45,7 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
       return api.bootstrap(db, {
         admin: ctx.admin, userId: auth.userId(ctx.cookies), discordLogin: discord.enabled,
         roleTeams: access.teams, roleLogin: discord.roles, adminVia: ctx.adminVia, rolesExpired: access.expired,
+        scheduling: scheduling ? { tz, staffTeams: access.staffTeams } : null,
       });
     }],
     ['GET', /^\/api\/games\/(\d+)$/, ctx => api.gameDetail(db, id(ctx.params[0]))],
@@ -159,6 +163,33 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
     ['DELETE', /^\/api\/players\/(\d+)\/photo$/, async ctx => api.deletePlayerPhoto(db, id(ctx.params[0]), await ctx.actor())],
     ['GET', /^\/api\/players\/(\d+)\/photo$/, ctx => api.readPlayerPhoto(db, id(ctx.params[0]), ctx.query.has('v')), { raw: true }],
 
+    // Scheduling: a player's weekly availability, a team's best times, and game time requests
+    // between teams. The Discord bot calls the same src/schedule.js functions and posts each
+    // request in the scheduling channel.
+    ['GET', /^\/api\/players\/(\d+)\/availability$/, async ctx => schedule.getAvailability(db, id(ctx.params[0]), await ctx.scheduler())],
+    ['PUT', /^\/api\/players\/(\d+)\/availability$/, async ctx => schedule.saveAvailability(db, id(ctx.params[0]), await ctx.scheduler(), ctx.body)],
+    ['GET', /^\/api\/teams\/(\d+)\/scheduling$/, async ctx => schedule.teamScheduling(db, id(ctx.params[0]), await ctx.scheduler(), { tz })],
+    ['POST', /^\/api\/series\/(\d+)\/requests$/, async ctx => {
+      const actor = await ctx.scheduler();
+      if (!(await api.rateLimit(db, `schedule:${actor.discordId ?? ctx.ip}`, 30, 3600))) throw new UserError('Too many requests. Try again later.', 429);
+      const r = await schedule.createRequest(db, { seriesId: id(ctx.params[0]), teamId: ctx.body.team_id ? id(ctx.body.team_id) : null, at: ctx.body.at, message: ctx.body.message, actor });
+      return { ok: true, id: r.id };
+    }],
+    ['POST', /^\/api\/schedule\/requests\/(\d+)\/(accept|deny|cancel)$/, async ctx => {
+      const r = await schedule.respondRequest(db, { requestId: id(ctx.params[0]), action: ctx.params[1], note: ctx.body.note, actor: await ctx.scheduler() });
+      return { ok: true, status: r.status };
+    }],
+    ['POST', /^\/api\/schedule\/requests\/(\d+)\/counter$/, async ctx => {
+      const r = await schedule.counterRequest(db, { requestId: id(ctx.params[0]), at: ctx.body.at, message: ctx.body.message, actor: await ctx.scheduler() });
+      return { ok: true, id: r.id };
+    }],
+    // Commissioner: set a matchup's game time directly ({ at: null } clears it).
+    ['PUT', /^\/api\/admin\/series\/(\d+)\/time$/, async ctx => {
+      await ctx.scheduler();
+      const s = await schedule.setSeriesTime(db, id(ctx.params[0]), ctx.body.at ?? null);
+      return { ok: true, scheduled_at: s.scheduled_at };
+    }, { admin: true }],
+
     // Scrim queue. The same src/scrim.js functions the Discord bot calls; the bot's 30 second tick
     // opens the match thread for anything matched from here.
     ['GET', /^\/api\/queue$/, async () => ({ entries: await scrim.listQueue(db) })],
@@ -230,6 +261,16 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
       // teams: the teams their Discord roles make them an owner of. ownersOnly: captains do not manage rosters.
       actor: async () => (admin ? { commissioner: true }
         : { commissioner: false, discordId: (await ctx.discordUser()).discord_id, teams: (await getAccess()).teams, ownersOnly: true }),
+      // Who is scheduling: a commissioner, or the Discord account logged in here with the teams
+      // their roles make them an owner or captain of (src/schedule.js adds team_staff).
+      scheduler: async () => {
+        if (!scheduling) throw new UserError('Scheduling is not turned on for this site.', 404);
+        const userId = auth.userId(cookies);
+        const user = userId ? await db.get('SELECT discord_id, discord_name FROM users WHERE id = ?', userId) : null;
+        if (admin) return { commissioner: true, discordId: user?.discord_id ?? null, name: user?.discord_name || 'Commissioner', teams: [] };
+        if (!user) throw new UserError('Log in with Discord first.', 401);
+        return { commissioner: false, discordId: user.discord_id, name: user.discord_name, teams: (await getAccess()).staffTeams };
+      },
       // The Discord account logged in on this browser.
       discordUser: async () => {
         const user = await db.get('SELECT discord_id, discord_name FROM users WHERE id = ?', ctx.user());

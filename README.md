@@ -441,6 +441,98 @@ Teams are not balanced by skill: there are no player ratings yet. The place to d
 **Testing alone:** give yourself a position role, run `/solo testfill`, then `/solo join`. The
 thread and match card appear within 30 seconds; the match cancels 5 minutes later.
 
+## Scheduling
+
+Players say when they can play, a team's owners and captains see the times that suit both
+rosters and ask the other team for one, and an accepted time becomes the matchup's game time on
+the site and in Discord. One time covers the whole best-of-3. Code: `src/schedule.js` (rules),
+`src/gameday.js` (game day previews), `src/tz.js` (time zones), `bot/schedule.js`,
+`public/js/scheduling.js`.
+
+**It is off unless `SCHEDULING=1`**, on the site and in the bot. Only `.env.test` has it, so it
+runs on the test site and test bot (`npm run dev:test`) and not on the league's. To turn it on
+for the league: add `SCHEDULING=1` to `.env` and to the Vercel project, restart the bot, and run
+`/schedule setup` in the server.
+
+**Setup (test server)**
+
+1. `npm run dev:test`, then in the test server: `/schedule setup requests:#channel gameday:#channel`
+   (Manage Server or the commissioner role). `SCHEDULE_CHANNEL_ID` / `GAME_DAY_CHANNEL_ID` in the
+   settings file do the same and win over the command. With no game day channel, previews go to
+   the requests channel.
+2. Owners and captains are the ones from `/roster staff` (or the roster editor), or anyone holding
+   the Owner or Captain role together with a team's role. The request card pings the asked team's
+   `/roster staff` owners and captains; a team with none gets its team role pinged instead.
+3. Players need a claimed profile (the site's **Claim your profile**, or `/roster link`): their
+   availability belongs to the player record on the roster.
+
+**Players: availability.** On the site's **Scheduling** page a logged-in player marks the hours
+they can usually play on a weekly grid, in their own time zone, and adds single dates that differ
+(a day off, or other hours). A player is counted as free for a start time when they are free for
+the whole two hours after it. Only their own team's owners and captains and the commissioner see
+who is free; the other team sees a count.
+
+**Owners and captains: best times.** The same page shows, per matchup still to play: the best
+start times (most players free on the shorter-handed side, a full five is enough; then most
+overall; picks at least two hours apart), an hour-by-hour grid, who on the roster has not filled
+in their week, and the requests. The times come from the matchup's weekend (Friday to Sunday,
+league time) while it is ahead, otherwise from the next seven days. Hours that would overlap
+another game of either team are left out.
+
+**Requests.** From the site (pick a recommended time or any time, add a note) or from Discord:
+
+| Command | Who | What |
+| --- | --- | --- |
+| `/schedule request matchup time [message]` | owner, captain | Asks the other team. `time` lists the recommended times with both teams' counts; a typed time works too (`sat 8pm`, `12/6 9:30pm`, `tomorrow 9pm`, read in `LEAGUE_TZ`). |
+| `/schedule times matchup` | anyone | The best times for a matchup. |
+| `/schedule upcoming` | anyone | Game times that are set. |
+| `/schedule availability` | anyone | Link to the page where players fill in their week. |
+| `/schedule set matchup time`, `/schedule clear matchup` | commissioner | Sets or removes a game time directly. |
+| `/schedule setup [requests] [gameday]` | commissioner | The channels. |
+| `/schedule preview` | commissioner | Posts the game day previews now, for every matchup in the next 30 hours (for testing). |
+| `/schedule nudge` | commissioner | Posts the availability reminder now (below), even if this weekend's was already sent. |
+
+Every request, wherever it was made, is posted in the scheduling channel within 15 seconds, with
+the asked team's owners and captains pinged and three buttons: **Accept**, **Deny** (asks for an
+optional reason) and **Suggest another time** (a menu of the recommended times, or type one). The
+same three are on the site. Rules:
+
+- A team has one open request per matchup; a new one replaces it. Both teams can have one open.
+- Suggesting another time closes the request and sends a new one back the other way.
+- Accepting sets the game time and closes every other open request for the matchup. The card is
+  edited and the team that asked is pinged. A game that is set can be moved with a new request.
+- A time within two hours of another game of either team is refused.
+- A request nobody answered expires when its time passes.
+
+**Game times** show on the Scheduling page, on the schedule fixtures, on team pages and in the
+score ticker, in each visitor's own time zone. In Discord they are Discord timestamps, so everyone
+reads them in their own time zone too.
+
+**Game day.** At `GAME_DAY_HOUR` (default 10:00, `LEAGUE_TZ`) the bot posts one preview per
+matchup played that day in the game day channel: tip-off time, both teams' place and record,
+form, the earlier meeting, each side's leading scorer and the stream links. With `OPENAI_API_KEY`
+the headline and blurb are written by the model from those facts (player names are not sent to
+it); without it the bot writes a plain one. A matchup scheduled later the same day is posted
+within 15 seconds; one moved to another time is posted again; a game before 5 am counts for the
+evening before. Thirty minutes before tip-off the bot pings both team roles.
+
+**Availability nudges.** Two days before each weekend at 18:00 league time (`NUDGE_DAYS_BEFORE`,
+`NUDGE_HOUR`), the bot posts one reminder in the scheduling channel: per team, the players who
+have not filled in their week, pinged (a player whose record has no Discord account is named
+instead). Only teams that still have a matchup without a game time that weekend are listed, and a
+team with everyone filled in is left out. It is sent once per weekend; if the bot was off at the
+time, it goes out when the bot starts, until the weekend is over.
+
+Site API (JSON; a Discord login cookie, or the commissioner login):
+
+| Route | What it does |
+| --- | --- |
+| `GET`, `PUT /api/players/:id/availability` | A player's week: `{ tz, weekly, overrides }`. Their own, or a commissioner. |
+| `GET /api/teams/:id/scheduling` | Owners, captains, commissioner: roster status, and per matchup the best times, the hourly grid and the requests. |
+| `POST /api/series/:id/requests` | Body: `at` (ISO time), `message`, `team_id` (only needed for a commissioner). |
+| `POST /api/schedule/requests/:id/accept`, `/deny`, `/cancel`, `/counter` | Answer a request. `deny`: `note`. `counter`: `at`, `message`. |
+| `PUT /api/admin/series/:id/time` | Commissioner: `{ at }` sets the game time, `{ at: null }` clears it. |
+
 ## Data and backups
 
 - Everything lives in PostgreSQL, including saved screenshots (stored in the `screenshots` table).
@@ -472,7 +564,10 @@ src/scrim.js           scrim queue: join/leave, the matcher, accept, report, con
 src/solo.js            solo queue: position seating, accept, report
 src/roster.js          roster rules: sign, release, move, free agents
 src/discord-oauth.js   "Log in with Discord" for the site
-bot/                   Discord bot: index.js (startup, routing), boxscore.js (screenshot reading), scrim.js (scrim queue), solo.js (solo queue), roster.js (rosters and roles), gamenews.js (game recaps)
+src/schedule.js        scheduling: availability, best times, game time requests
+src/gameday.js         game day previews for Discord
+src/tz.js              time zone maths and typed times ("sat 8pm")
+bot/                   Discord bot: index.js (startup, routing), boxscore.js (screenshot reading), scrim.js (scrim queue), solo.js (solo queue), roster.js (rosters and roles), gamenews.js (game recaps), schedule.js (game time requests, game day previews)
 migrations/            schema, applied in order
 db/setup.sql           whole database in one script (generated)
 scripts/               db:setup, db:sql, db:backup

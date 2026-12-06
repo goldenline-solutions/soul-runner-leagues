@@ -2,7 +2,7 @@
 import {
   store, esc, api, $, $$, SLOTS, STAT_KEYS, STAT_LABELS, teamName, seriesGames, seriesRecord, standings, teamsIn,
   winPct, signed, currentWeek, pad2, ratio, setMsg, formData, gameWinner, teamLogo,
-  teamInitials, logoUrl, gameOfTheWeek, leagueRoute, leagueFromSlug, leagueShort, shrinkLogo,
+  teamInitials, logoUrl, gameOfTheWeek, leagueRoute, leagueFromSlug, leagueShort, shrinkLogo, gameTime,
 } from './core.js';
 import { totals, derive, mergeByPlayer, rate, archetype, insights, highs, ARCHETYPE_MIN_GAMES } from './profile.js';
 
@@ -381,7 +381,9 @@ function teamMatchupRow(s, teamId) {
   const mine = isHome ? rec.home : rec.away, theirs = isHome ? rec.away : rec.home;
   const result = rec.decided
     ? `<span class="result ${rec.winner === teamId ? 'win' : 'loss'}">${rec.winner === teamId ? 'W' : 'L'} ${mine}–${theirs}</span>`
-    : rec.games.length ? `In progress · ${mine}–${theirs}` : `<span class="muted">${week ? esc(week.date_label) : 'Upcoming'}</span>`;
+    : rec.games.length ? `In progress · ${mine}–${theirs}`
+      : s.scheduled_at ? `<time class="game-time" datetime="${esc(s.scheduled_at)}">${esc(gameTime(s.scheduled_at))}</time>`
+        : `<span class="muted">${week ? esc(week.date_label) : 'Upcoming'}</span>`;
   const games = rec.games.map(g => {
     const score = isHome ? `${g.home_score}–${g.away_score}` : `${g.away_score}–${g.home_score}`;
     const label = `G${g.game_number} ${score}${g.forfeit ? ' (F)' : ''}`;
@@ -476,6 +478,7 @@ export function fixture(s) {
   return `<details class="fixture series-fixture${rec.decided ? ' decided' : ''}">
     <summary>
       ${matchRows({ title: home }, { title: away }, rec, s)}
+      ${s.scheduled_at && !rec.decided ? `<span class="fixture-time"><span class="visually-hidden">Game time: </span><time datetime="${esc(s.scheduled_at)}">${esc(gameTime(s.scheduled_at))}</time></span>` : ''}
       <span class="fixture-status">${status}</span>
     </summary>
     <div class="series-scores">${seriesTable(s, home, away, rec)}</div>
