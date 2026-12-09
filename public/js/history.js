@@ -84,9 +84,12 @@ function standings({ d, league }) {
     away.pf += g.away_score; away.pa += g.home_score;
   }
   const pct = r => (r.w + r.l ? r.w / (r.w + r.l) : 0);
+  // No games in the file for this league: the standings line the source showed for each team.
+  const listed = !d.games.some(g => g.league === league && g.stage === 'regular');
+  if (listed) for (const r of rows.values()) Object.assign(r, { w: r.team.wins ?? 0, l: r.team.losses ?? 0, pf: r.team.points_for ?? 0, pa: r.team.points_against ?? 0 });
   const table = [...rows.values()].sort((a, b) => pct(b) - pct(a) || (b.pf - b.pa) - (a.pf - a.pa) || a.team.name.localeCompare(b.team.name));
   if (!table.some(r => r.w + r.l)) return '<p class="muted">No regular season games in the file for this league.</p>';
-  return wrap(`<table class="data-table standings"><caption>Regular season, by games won</caption>
+  return wrap(`<table class="data-table standings"><caption>${listed ? 'Regular season, as listed by the source' : 'Regular season, by games won'}</caption>
     <thead><tr><th>#</th><th>Team</th><th class="num">W</th><th class="num">L</th><th class="num"><abbr title="Win percentage">PCT</abbr></th>
       <th class="num"><abbr title="Points scored">PF</abbr></th><th class="num"><abbr title="Points allowed">PA</abbr></th><th class="num"><abbr title="Point differential">DIFF</abbr></th></tr></thead>
     <tbody>${table.map((r, i) => `<tr><td class="rank">${i + 1}</td><td>${esc(r.team.name)}</td><td class="num">${r.w}</td><td class="num">${r.l}</td>
@@ -103,7 +106,7 @@ function leaders({ d, league, link, sort }) {
     r.teams.add(l.team_id);
     for (const k of KEYS) r[k] += l[k] ?? 0;
   }
-  if (!rows.size) return '<p class="muted">No player stats in the file for this league.</p>';
+  if (!rows.size) return summaryLeaders({ d, league, link, sort });
   const col = LEADER_COLS.find(c => c[0] === sort) || LEADER_COLS[1];
   const most = Math.max(...[...rows.values()].map(r => r.gp));
   const need = Math.max(1, Math.ceil(most * 0.3));
@@ -118,6 +121,22 @@ function leaders({ d, league, link, sort }) {
       <td class="num">${one(r.stl / r.gp)}</td><td class="num">${one(r.blk / r.gp)}</td><td class="num">${one(r.tov / r.gp)}</td>
       <td class="num">${ratio(r.fgm, r.fga)}</td><td class="num">${ratio(r.tpm, r.tpa)}</td><td class="num">${ratio(r.ftm, r.fta)}</td></tr>`).join('')}</tbody></table>`)}
     <p class="muted small">Sorted by ${col[2].toLowerCase()}. Players with fewer than ${need} game${need === 1 ? '' : 's'} are listed last. A name with a link has a profile on this site.</p>`;
+}
+
+// A league with season lines but no box scores: the per-game averages as the source gave them.
+function summaryLeaders({ d, league, link, sort }) {
+  const rows = d.totals.filter(x => x.league === league);
+  if (!rows.length) return '<p class="muted">No player stats in the file for this league.</p>';
+  const cols = LEADER_COLS.slice(0, 7);
+  const col = cols.find(c => c[0] === sort) || cols[1];
+  const need = Math.max(1, Math.ceil(Math.max(...rows.map(r => r.gp)) * 0.3));
+  const list = [...rows].sort((a, b) => (b.gp >= need) - (a.gp >= need) || (b[col[0]] ?? -1) - (a[col[0]] ?? -1) || b.gp - a.gp);
+  const one = v => (v === null ? '—' : v.toFixed(1));
+  return `${wrap(`<table class="data-table"><caption>Per game, regular season</caption>
+    <thead><tr><th>#</th><th>Player</th><th>Team</th>${cols.map(c => `<th class="num" ${c === col ? 'aria-sort="descending"' : ''}><a href="${link({ sort: c[0] })}" title="${c[2]}">${c[1]}</a></th>`).join('')}</tr></thead>
+    <tbody>${list.map((r, i) => `<tr${r.gp < need ? ' class="past-few"' : ''}><td class="rank">${i + 1}</td><td>${person(d, r.person_id)}</td><td>${esc(r.team)}</td>
+      <td class="num">${r.gp}</td>${cols.slice(1).map(c => `<td class="num">${one(r[c[0]])}</td>`).join('')}</tr>`).join('')}</tbody></table>`)}
+    <p class="muted small">Sorted by ${col[2].toLowerCase()}. Players with fewer than ${need} game${need === 1 ? '' : 's'} are listed last. Season averages only: this season has no game-by-game box scores here. A name with a link has a profile on this site.</p>`;
 }
 
 function boxTable(d, g, side) {
@@ -135,7 +154,7 @@ function games({ d, league }) {
   // Regular season by week, then the playoff rounds in order; file order inside each.
   const order = g => (g.stage === 'regular' ? g.week ?? 9000 : 10000 + ['other', 'quarterfinal', 'semifinal', 'final'].indexOf(g.stage));
   const list = d.games.filter(g => g.league === league).map((g, i) => [g, i]).sort((a, b) => order(a[0]) - order(b[0]) || a[1] - b[1]).map(x => x[0]);
-  if (!list.length) return '<p class="muted">No games in the file for this league.</p>';
+  if (!list.length) return '<p class="muted">No game-by-game results were recorded for this league. See Standings and Player Stats.</p>';
   const groups = new Map();
   for (const g of list) {
     const key = g.stage === 'regular' ? (g.week ? `Week ${g.week}` : 'Regular season') : (g.stage === 'other' && g.stage_label) || STAGE_NAMES[g.stage];
@@ -159,7 +178,7 @@ function teams({ d, league }) {
   return `<div class="past-teams">${d.teams.filter(t => t.league === league).map(t => {
     const roster = d.roster.filter(r => r.team_id === t.id);
     // No roster in the file: everyone who played a game for the team.
-    const played = roster.length ? [] : [...new Set(d.lines.filter(l => l.team_id === t.id).map(l => l.person_id))];
+    const played = roster.length ? [] : [...new Set([...d.lines.filter(l => l.team_id === t.id), ...d.totals.filter(x => x.league === league && x.team === t.name)].map(l => l.person_id))];
     return `<article class="reg-card"><h3>${esc(t.name)}</h3>
       ${t.owner ? `<p class="muted small">Owner: ${esc(t.owner)}</p>` : ''}${t.captains.length ? `<p class="muted small">Captain${t.captains.length === 1 ? '' : 's'}: ${t.captains.map(esc).join(', ')}</p>` : ''}
       ${roster.length || played.length ? `<ul>${roster.map(r => `<li>${person(d, r.person_id)}${r.position ? ` <span class="muted small">${esc(r.position)}</span>` : ''}</li>`).join('')}${played.map(id => `<li>${person(d, id)}</li>`).join('')}</ul>`

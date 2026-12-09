@@ -426,7 +426,7 @@ team.after = async (el, id) => {
   body.innerHTML = rows.length ? wrap(`<table class="data-table">
     <thead><tr><th>Player</th>${STAT_COLUMNS.map(([, label]) => `<th class="num">${label}</th>`).join('')}</tr></thead>
     <tbody>${rows.map(r => `<tr><td><a href="#player/${r.player_id}">${esc(r.tag)}</a></td><td class="num">${r.gp}</td>
-      ${['pts', 'reb', 'ast', 'stl', 'blk', 'tov'].map(k => `<td class="num">${(r[k] / r.gp).toFixed(1)}</td>`).join('')}
+      ${['pts', 'reb', 'ast', 'stl', 'blk', 'tov'].map(k => `<td class="num">${r[k] === null ? '—' : (r[k] / r.gp).toFixed(1)}</td>`).join('')}
       <td class="num">${ratio(r.fgm, r.fga)}</td><td class="num">${ratio(r.tpm, r.tpa)}</td><td class="num">${ratio(r.ftm, r.fta)}</td></tr>`).join('')}
     </tbody></table>`) + '<p class="muted">Per-game averages over every game played for this team, playoffs included.</p>'
     : '<p>No box scores recorded for this team yet.</p>';

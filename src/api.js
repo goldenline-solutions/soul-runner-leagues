@@ -437,7 +437,7 @@ export const EXPORT_TABLES = ['leagues', 'teams', 'players', 'roster_slots', 'we
   'registrations', 'news', 'award_votes', 'settings', 'users', 'team_members', 'queue_entries', 'matches', 'match_results', 'scrim_box_scores',
   'solo_matches', 'solo_queue_entries', 'solo_box_scores', 'roster_moves', 'team_staff', 'profile_claims', 'player_aliases',
   'player_availability', 'availability_overrides', 'schedule_requests',
-  'past_seasons', 'past_teams', 'past_people', 'past_roster', 'past_games', 'past_box_scores',
+  'past_seasons', 'past_teams', 'past_people', 'past_roster', 'past_games', 'past_box_scores', 'past_totals',
   'drafts', 'draft_picks', 'draft_entries', 'draft_protected', 'draft_protected_saved', 'draft_queue'];
 
 export async function exportAll(db) {

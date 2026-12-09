@@ -15,7 +15,7 @@ test('the example file imports as a past season and leaves the live league alone
 
   const preview = await past.previewImport(db, example());
   assert.equal(preview.ok, true);
-  assert.deepEqual(preview.counts, { leagues: 1, teams: 2, players: 4, games: 2, lines: 4 });
+  assert.deepEqual(preview.counts, { leagues: 1, teams: 2, players: 4, games: 2, lines: 4, totals: 1 });
   assert.equal(preview.replaces, false);
   assert.deepEqual(preview.warnings, []);
   assert.equal(await count(db, 'past_seasons'), 0); // a preview stores nothing
@@ -146,4 +146,37 @@ test('the backup includes past seasons', async () => {
   const backup = await api.exportAll(db);
   assert.equal(backup.past_games.length, 2);
   assert.equal(backup.past_box_scores.length, 4);
+});
+
+test('a season with only standings lines and per-game averages imports and shows on profiles', async () => {
+  const db = await connectLocal();
+  const doc = {
+    format: 'soul-runner-season-export', version: 1, season: { name: 'Summary Season' },
+    leagues: [{ name: 'Premier', teams: [
+      { name: 'Reds', final_record: { wins: 5, losses: 1, points_for: 400, points_against: 300 } },
+      { name: 'Blues', final_record: { wins: 1, losses: 5 } },
+    ] }],
+    players: [{ name: 'Old Name', other_names: ['SumGuy'] }],
+    season_totals: [
+      { player: 'Old Name', league: 'Premier', team: 'Reds', games_played: 4, per_game: { ppg: 20.5, rpg: 3, apg: 1.5 } },
+      { player: 'Totals Guy', team: 'Blues', games_played: 2, totals: { pts: 30, reb: 4 } },
+    ],
+  };
+  await db.run("INSERT INTO players (discord_tag) VALUES ('SumGuy')");
+  const player = await db.get("SELECT id FROM players WHERE discord_tag = 'SumGuy'");
+
+  const preview = await past.previewImport(db, doc);
+  assert.equal(preview.ok, true, preview.errors.join(' '));
+  assert.deepEqual(preview.counts, { leagues: 1, teams: 2, players: 2, games: 0, lines: 0, totals: 2 });
+  await assert.rejects(past.importSeason(db, { ...doc, season_totals: [{ ...doc.season_totals[0], games_played: 0 }] }), /games_played/);
+
+  const { id } = await past.importSeason(db, doc);
+  const s = await past.pastSeason(db, id);
+  assert.deepEqual(s.teams.map(t => [t.name, t.wins, t.losses, t.points_for, t.points_against]), [['Reds', 5, 1, 400, 300], ['Blues', 1, 5, null, null]]);
+  assert.deepEqual(s.totals.map(t => [t.team, t.gp, t.ppg, t.rpg, t.spg]), [['Reds', 4, 20.5, 3, null], ['Blues', 2, 15, 2, null]]);
+
+  const [line] = (await api.playerLog(db, player.id)).past;
+  assert.deepEqual([line.season, line.team, line.gp, line.pts, line.ast, line.stl], ['Summary Season', 'Reds (Premier)', 4, 82, 6, null]);
+  await past.deletePastSeason(db, id);
+  assert.equal(await count(db, 'past_totals'), 0);
 });

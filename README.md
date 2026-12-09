@@ -592,7 +592,9 @@ season (the `past_*` tables), so the live teams, schedule, standings and stats d
 
 Names in the file are linked to a profile here when the Discord id matches, or when exactly one
 profile has that name as its Discord tag, Steam tag or an alias; that profile then shows a
-"Past seasons" line. No players are created. To link someone later, add their old name as an
+"Past seasons" line. A file with no games but with `final_record` on its teams and `season_totals`
+for its players (totals or per-game averages) is shown as standings and player averages only;
+`season-import/season-1-league-site.json` is one. No players are created. To link someone later, add their old name as an
 alias on their profile and press **Match players again**. Rules: `src/pastseason.js`.
 
 ## Data and backups

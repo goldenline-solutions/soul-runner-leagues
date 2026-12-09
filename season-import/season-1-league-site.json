@@ -1,0 +1,2974 @@
+{
+ "format": "soul-runner-season-export",
+ "version": 1,
+ "source": {
+  "site_name": "Soul Runner league website (stats PDF of Dec 9, 2026)"
+ },
+ "season": {
+  "name": "Season 1 (league site)",
+  "video_game": "NBA 2K27",
+  "start_date": null,
+  "end_date": "2026-12-09"
+ },
+ "leagues": [
+  {
+   "name": "Premier",
+   "teams": [
+    {
+     "name": "Ireland",
+     "final_record": {
+      "wins": 19,
+      "losses": 4,
+      "points_for": 1643,
+      "points_against": 1325,
+      "counts": "games"
+     }
+    },
+    {
+     "name": "India",
+     "final_record": {
+      "wins": 17,
+      "losses": 5,
+      "points_for": 1635,
+      "points_against": 1373,
+      "counts": "games"
+     }
+    },
+    {
+     "name": "Canada",
+     "final_record": {
+      "wins": 18,
+      "losses": 9,
+      "points_for": 1752,
+      "points_against": 1490,
+      "counts": "games"
+     }
+    },
+    {
+     "name": "Brazil",
+     "final_record": {
+      "wins": 17,
+      "losses": 9,
+      "points_for": 1674,
+      "points_against": 1479,
+      "counts": "games"
+     }
+    },
+    {
+     "name": "Serbia",
+     "final_record": {
+      "wins": 13,
+      "losses": 7,
+      "points_for": 1413,
+      "points_against": 1181,
+      "counts": "games"
+     }
+    },
+    {
+     "name": "Saudi Arabia",
+     "final_record": {
+      "wins": 17,
+      "losses": 10,
+      "points_for": 1819,
+      "points_against": 1641,
+      "counts": "games"
+     }
+    },
+    {
+     "name": "Egypt",
+     "final_record": {
+      "wins": 10,
+      "losses": 13,
+      "points_for": 1235,
+      "points_against": 1447,
+      "counts": "games"
+     }
+    },
+    {
+     "name": "Mexico",
+     "final_record": {
+      "wins": 6,
+      "losses": 11,
+      "points_for": 1021,
+      "points_against": 1226,
+      "counts": "games"
+     }
+    },
+    {
+     "name": "Switzerland",
+     "final_record": {
+      "wins": 7,
+      "losses": 15,
+      "points_for": 1123,
+      "points_against": 1386,
+      "counts": "games"
+     }
+    },
+    {
+     "name": "USA",
+     "final_record": {
+      "wins": 5,
+      "losses": 14,
+      "points_for": 1113,
+      "points_against": 1225,
+      "counts": "games"
+     }
+    },
+    {
+     "name": "Bangladesh",
+     "final_record": {
+      "wins": 4,
+      "losses": 16,
+      "points_for": 990,
+      "points_against": 1299,
+      "counts": "games"
+     }
+    },
+    {
+     "name": "Haiti",
+     "final_record": {
+      "wins": 2,
+      "losses": 22,
+      "points_for": 1059,
+      "points_against": 1405,
+      "counts": "games"
+     }
+    }
+   ]
+  },
+  {
+   "name": "G League",
+   "teams": [
+    {
+     "name": "Canada",
+     "final_record": {
+      "wins": 8,
+      "losses": 2,
+      "points_for": 678,
+      "points_against": 541,
+      "counts": "games"
+     }
+    },
+    {
+     "name": "Port-au-Price Pirates",
+     "final_record": {
+      "wins": 3,
+      "losses": 2,
+      "points_for": 215,
+      "points_against": 199,
+      "counts": "games"
+     }
+    },
+    {
+     "name": "Brazil",
+     "final_record": {
+      "wins": 7,
+      "losses": 8,
+      "points_for": 872,
+      "points_against": 844,
+      "counts": "games"
+     }
+    },
+    {
+     "name": "Ireland",
+     "final_record": {
+      "wins": 3,
+      "losses": 5,
+      "points_for": 517,
+      "points_against": 549,
+      "counts": "games"
+     }
+    },
+    {
+     "name": "Maui Mantis Shrimp",
+     "final_record": {
+      "wins": 3,
+      "losses": 8,
+      "points_for": 498,
+      "points_against": 669,
+      "counts": "games"
+     }
+    }
+   ]
+  }
+ ],
+ "players": [
+  {
+   "name": "Che"
+  },
+  {
+   "name": "Dailee"
+  },
+  {
+   "name": "Nightmare"
+  },
+  {
+   "name": "Boooch",
+   "other_names": [
+    "Booch"
+   ]
+  },
+  {
+   "name": "Rxflect"
+  },
+  {
+   "name": "TheAce"
+  },
+  {
+   "name": "Carter"
+  },
+  {
+   "name": "MeterMadeMe"
+  },
+  {
+   "name": "patty"
+  },
+  {
+   "name": "Scholomolo"
+  },
+  {
+   "name": "Slayer"
+  },
+  {
+   "name": "Booch"
+  },
+  {
+   "name": "One"
+  },
+  {
+   "name": "KyBoT"
+  },
+  {
+   "name": "Nivek"
+  },
+  {
+   "name": "Vonnie215"
+  },
+  {
+   "name": "Cheetah"
+  },
+  {
+   "name": "Thump"
+  },
+  {
+   "name": "Piece (Final Boss)",
+   "other_names": [
+    "Piece"
+   ]
+  },
+  {
+   "name": "Nels"
+  },
+  {
+   "name": "ThatBoyAshh"
+  },
+  {
+   "name": "Rayyan"
+  },
+  {
+   "name": "Brytside"
+  },
+  {
+   "name": "yCaos_"
+  },
+  {
+   "name": "offset"
+  },
+  {
+   "name": "Str8_Mactive_Shooter"
+  },
+  {
+   "name": "Semaj_XL"
+  },
+  {
+   "name": "Noro"
+  },
+  {
+   "name": "Kenjiseii"
+  },
+  {
+   "name": "Venkz"
+  },
+  {
+   "name": "Fyselement"
+  },
+  {
+   "name": "Supreme"
+  },
+  {
+   "name": "TookyoEBT"
+  },
+  {
+   "name": "Murrda96YT"
+  },
+  {
+   "name": "HoodGamer"
+  },
+  {
+   "name": "Cooter"
+  },
+  {
+   "name": "Lilmane"
+  },
+  {
+   "name": "Knight"
+  },
+  {
+   "name": "DR"
+  },
+  {
+   "name": "HunterJ"
+  },
+  {
+   "name": "jaylonzopayrollent"
+  },
+  {
+   "name": "Luper"
+  },
+  {
+   "name": "Zach"
+  },
+  {
+   "name": "Dolla"
+  },
+  {
+   "name": "rediscover ur batty side",
+   "other_names": [
+    "Rediscover Batty"
+   ]
+  },
+  {
+   "name": "Havoc"
+  },
+  {
+   "name": "Ghost"
+  },
+  {
+   "name": "Winnebago"
+  },
+  {
+   "name": "Bomb Enthusiast Enjoyer"
+  },
+  {
+   "name": "Kompetxtive"
+  },
+  {
+   "name": "Jinx"
+  },
+  {
+   "name": "Kns"
+  },
+  {
+   "name": "Slumpsoo"
+  },
+  {
+   "name": "CookieJay"
+  },
+  {
+   "name": "Bishal"
+  },
+  {
+   "name": "Swanson"
+  },
+  {
+   "name": "Ammo"
+  },
+  {
+   "name": "D1lockz",
+   "other_names": [
+    "D1Lockzz"
+   ]
+  },
+  {
+   "name": "Backbone Boogeyman",
+   "other_names": [
+    "Backyard Boogeyman"
+   ]
+  },
+  {
+   "name": "GOD DID"
+  },
+  {
+   "name": "Farzinhossain"
+  },
+  {
+   "name": "Money Bean"
+  },
+  {
+   "name": "Bucket"
+  },
+  {
+   "name": "Kris"
+  },
+  {
+   "name": "Anthony Davis"
+  },
+  {
+   "name": "HQreloadzz"
+  },
+  {
+   "name": "Str8_Shootin_Blinkers"
+  },
+  {
+   "name": "Huell Babineaux"
+  },
+  {
+   "name": "Doodie"
+  },
+  {
+   "name": "Scam Likely"
+  },
+  {
+   "name": "BANDIT LUCE",
+   "other_names": [
+    "Banditluce"
+   ]
+  },
+  {
+   "name": "Dawgsnippa"
+  },
+  {
+   "name": "Shotty2"
+  },
+  {
+   "name": "JadedDrippz"
+  },
+  {
+   "name": "Nuqz"
+  },
+  {
+   "name": "Deep"
+  },
+  {
+   "name": "Mad Hats"
+  },
+  {
+   "name": "Loctavio"
+  },
+  {
+   "name": "Luigi"
+  },
+  {
+   "name": "darceknight",
+   "other_names": [
+    "darcekniight"
+   ]
+  },
+  {
+   "name": "Valtras"
+  },
+  {
+   "name": "Backyard Boogeyman"
+  },
+  {
+   "name": "R0BDOG32",
+   "other_names": [
+    "Robdog32"
+   ]
+  },
+  {
+   "name": "JaeAustin"
+  },
+  {
+   "name": "sai"
+  },
+  {
+   "name": "Chromey"
+  },
+  {
+   "name": "Kazumisai"
+  },
+  {
+   "name": "Mewzerk"
+  },
+  {
+   "name": "Romi"
+  },
+  {
+   "name": "last Airbender"
+  },
+  {
+   "name": "Tracy"
+  },
+  {
+   "name": "Raymond Reddington"
+  },
+  {
+   "name": "Insanitii"
+  },
+  {
+   "name": "Jester"
+  },
+  {
+   "name": "LostChronos"
+  },
+  {
+   "name": "Lament"
+  },
+  {
+   "name": "TTV San"
+  },
+  {
+   "name": "Acidic Shooter"
+  },
+  {
+   "name": "benji.will"
+  },
+  {
+   "name": "Burningrass22"
+  },
+  {
+   "name": "Hint of Lime"
+  },
+  {
+   "name": "Robdog32"
+  },
+  {
+   "name": "Tavianot"
+  },
+  {
+   "name": "Manstallion"
+  },
+  {
+   "name": "Senju"
+  },
+  {
+   "name": "Pencilvester"
+  },
+  {
+   "name": "Zaguinho"
+  },
+  {
+   "name": "Splash Bandicoot"
+  },
+  {
+   "name": "FreeSmokeTV"
+  },
+  {
+   "name": "Biggie Cheese"
+  },
+  {
+   "name": "Opalsquidd"
+  },
+  {
+   "name": "GoochGobblerOfTheUpperWestSide"
+  },
+  {
+   "name": "need a crew"
+  },
+  {
+   "name": "Solid Snake"
+  },
+  {
+   "name": "DaRpPlug KYT/Twitch"
+  },
+  {
+   "name": "Old Man Zangetsu"
+  },
+  {
+   "name": "sid"
+  },
+  {
+   "name": "Chuck",
+   "other_names": [
+    "Chuckdagoat"
+   ]
+  },
+  {
+   "name": "Super Booty Hole Hair"
+  },
+  {
+   "name": "Ace"
+  },
+  {
+   "name": "B+"
+  },
+  {
+   "name": "RanOffThaPlug2x"
+  },
+  {
+   "name": "Midwest"
+  },
+  {
+   "name": "Getonhotz"
+  },
+  {
+   "name": "Reebok Robert"
+  },
+  {
+   "name": "Jean-Marc"
+  },
+  {
+   "name": "joke is back"
+  },
+  {
+   "name": "Webwon"
+  },
+  {
+   "name": "Captain Kicka"
+  },
+  {
+   "name": "Wick"
+  },
+  {
+   "name": "XBrandimoniumX"
+  },
+  {
+   "name": "Jerd"
+  },
+  {
+   "name": "BabyGlitchHOF"
+  },
+  {
+   "name": "RxM 4L"
+  },
+  {
+   "name": "Cerifis"
+  },
+  {
+   "name": "IQ Official"
+  },
+  {
+   "name": "Soul"
+  },
+  {
+   "name": "Forsaken"
+  },
+  {
+   "name": "GopherGuts"
+  },
+  {
+   "name": "sshonk"
+  },
+  {
+   "name": "TripleSevenKevin"
+  },
+  {
+   "name": "Chewie"
+  },
+  {
+   "name": "Icon"
+  }
+ ],
+ "season_totals": [
+  {
+   "player": "Che",
+   "league": "Premier",
+   "team": "Ireland",
+   "games_played": 23,
+   "per_game": {
+    "ppg": 33.3,
+    "rpg": 0.7,
+    "apg": 7.4,
+    "spg": 1.4,
+    "bpg": 0.2,
+    "topg": 2.8
+   }
+  },
+  {
+   "player": "Dailee",
+   "league": "Premier",
+   "team": "India",
+   "games_played": 21,
+   "per_game": {
+    "ppg": 26.7,
+    "rpg": 0.5,
+    "apg": 13.8,
+    "spg": 1.1,
+    "bpg": 0.1,
+    "topg": 2.6
+   }
+  },
+  {
+   "player": "Nightmare",
+   "league": "Premier",
+   "team": "Brazil",
+   "games_played": 24,
+   "per_game": {
+    "ppg": 26.1,
+    "rpg": 0.8,
+    "apg": 9.2,
+    "spg": 1.1,
+    "bpg": 0.1,
+    "topg": 2.5
+   }
+  },
+  {
+   "player": "Boooch",
+   "league": "Premier",
+   "team": "USA",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 23.5,
+    "rpg": 0.5,
+    "apg": 4,
+    "spg": 1.5,
+    "bpg": 0.5,
+    "topg": 3
+   }
+  },
+  {
+   "player": "Rxflect",
+   "league": "Premier",
+   "team": "Canada",
+   "games_played": 22,
+   "per_game": {
+    "ppg": 23,
+    "rpg": 0.5,
+    "apg": 1.7,
+    "spg": 1.2,
+    "bpg": 0.3,
+    "topg": 0.7
+   }
+  },
+  {
+   "player": "TheAce",
+   "league": "Premier",
+   "team": "Serbia",
+   "games_played": 18,
+   "per_game": {
+    "ppg": 22.5,
+    "rpg": 1.9,
+    "apg": 2.9,
+    "spg": 1.1,
+    "bpg": 0.9,
+    "topg": 1.5
+   }
+  },
+  {
+   "player": "Carter",
+   "league": "Premier",
+   "team": "Canada",
+   "games_played": 25,
+   "per_game": {
+    "ppg": 22.2,
+    "rpg": 1.1,
+    "apg": 10.2,
+    "spg": 2.2,
+    "bpg": 0,
+    "topg": 3.2
+   }
+  },
+  {
+   "player": "MeterMadeMe",
+   "league": "Premier",
+   "team": "Haiti",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 21.5,
+    "rpg": 1,
+    "apg": 7,
+    "spg": 3,
+    "bpg": 0,
+    "topg": 1.5
+   }
+  },
+  {
+   "player": "patty",
+   "league": "Premier",
+   "team": "India",
+   "games_played": 21,
+   "per_game": {
+    "ppg": 20.4,
+    "rpg": 1.1,
+    "apg": 1.7,
+    "spg": 1.5,
+    "bpg": 0.2,
+    "topg": 1
+   }
+  },
+  {
+   "player": "Scholomolo",
+   "league": "Premier",
+   "team": "Bangladesh",
+   "games_played": 11,
+   "per_game": {
+    "ppg": 19.6,
+    "rpg": 0.9,
+    "apg": 1.3,
+    "spg": 1.5,
+    "bpg": 0.1,
+    "topg": 1.1
+   }
+  },
+  {
+   "player": "Slayer",
+   "league": "Premier",
+   "team": "Mexico",
+   "games_played": 17,
+   "per_game": {
+    "ppg": 19.4,
+    "rpg": 4.9,
+    "apg": 1.4,
+    "spg": 0.6,
+    "bpg": 0.9,
+    "topg": 0.9
+   }
+  },
+  {
+   "player": "Booch",
+   "league": "Premier",
+   "team": "USA",
+   "games_played": 9,
+   "per_game": {
+    "ppg": 18.6,
+    "rpg": 0.2,
+    "apg": 3.8,
+    "spg": 1.6,
+    "bpg": 0.2,
+    "topg": 0.7
+   }
+  },
+  {
+   "player": "One",
+   "league": "Premier",
+   "team": "USA",
+   "games_played": 13,
+   "per_game": {
+    "ppg": 18.5,
+    "rpg": 2.4,
+    "apg": 5.2,
+    "spg": 1.7,
+    "bpg": 0.7,
+    "topg": 2.5
+   }
+  },
+  {
+   "player": "KyBoT",
+   "league": "Premier",
+   "team": "Saudi Arabia",
+   "games_played": 26,
+   "per_game": {
+    "ppg": 17.9,
+    "rpg": 0.6,
+    "apg": 11.1,
+    "spg": 1,
+    "bpg": 0,
+    "topg": 2.8
+   }
+  },
+  {
+   "player": "Nivek",
+   "league": "Premier",
+   "team": "Egypt",
+   "games_played": 22,
+   "per_game": {
+    "ppg": 17.4,
+    "rpg": 0.7,
+    "apg": 8.1,
+    "spg": 1.2,
+    "bpg": 0.1,
+    "topg": 3
+   }
+  },
+  {
+   "player": "Vonnie215",
+   "league": "Premier",
+   "team": "Switzerland",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 17,
+    "rpg": 0.7,
+    "apg": 3.7,
+    "spg": 0,
+    "bpg": 0,
+    "topg": 1.7
+   }
+  },
+  {
+   "player": "Cheetah",
+   "league": "Premier",
+   "team": "Saudi Arabia",
+   "games_played": 23,
+   "per_game": {
+    "ppg": 16.9,
+    "rpg": 14,
+    "apg": 3.9,
+    "spg": 0.9,
+    "bpg": 1.5,
+    "topg": 1.2
+   }
+  },
+  {
+   "player": "Thump",
+   "league": "Premier",
+   "team": "Maui Mantis Shrimp",
+   "games_played": 7,
+   "per_game": {
+    "ppg": 16.7,
+    "rpg": 1.1,
+    "apg": 0.7,
+    "spg": 0.2,
+    "bpg": 0,
+    "topg": 0.3
+   }
+  },
+  {
+   "player": "Piece (Final Boss)",
+   "league": "Premier",
+   "team": "Brazil",
+   "games_played": 22,
+   "per_game": {
+    "ppg": 16.3,
+    "rpg": 2.6,
+    "apg": 1.4,
+    "spg": 0.9,
+    "bpg": 1.6,
+    "topg": 0.9
+   }
+  },
+  {
+   "player": "Nels",
+   "league": "Premier",
+   "team": "Serbia",
+   "games_played": 20,
+   "per_game": {
+    "ppg": 15.9,
+    "rpg": 0.8,
+    "apg": 7.3,
+    "spg": 1.6,
+    "bpg": 0.1,
+    "topg": 2.2
+   }
+  },
+  {
+   "player": "ThatBoyAshh",
+   "league": "Premier",
+   "team": "Haiti",
+   "games_played": 14,
+   "per_game": {
+    "ppg": 15.8,
+    "rpg": 0.6,
+    "apg": 1.6,
+    "spg": 0.5,
+    "bpg": 0,
+    "topg": 1.3
+   }
+  },
+  {
+   "player": "Rayyan",
+   "league": "Premier",
+   "team": "Egypt",
+   "games_played": 13,
+   "per_game": {
+    "ppg": 15.6,
+    "rpg": 1,
+    "apg": 2.2,
+    "spg": 1.4,
+    "bpg": 0.1,
+    "topg": 2
+   }
+  },
+  {
+   "player": "Brytside",
+   "league": "Premier",
+   "team": "India",
+   "games_played": 21,
+   "per_game": {
+    "ppg": 15.4,
+    "rpg": 14.2,
+    "apg": 3.2,
+    "spg": 0.8,
+    "bpg": 1.8,
+    "topg": 1.5
+   }
+  },
+  {
+   "player": "yCaos_",
+   "league": "Premier",
+   "team": "Mexico",
+   "games_played": 17,
+   "per_game": {
+    "ppg": 15.4,
+    "rpg": 5.8,
+    "apg": 2.8,
+    "spg": 1.9,
+    "bpg": 0.1,
+    "topg": 1.6
+   }
+  },
+  {
+   "player": "offset",
+   "league": "Premier",
+   "team": "Brazil",
+   "games_played": 4,
+   "per_game": {
+    "ppg": 15.2,
+    "rpg": 1.5,
+    "apg": 1.5,
+    "spg": 1,
+    "bpg": 0,
+    "topg": 0.5
+   }
+  },
+  {
+   "player": "Str8_Mactive_Shooter",
+   "league": "Premier",
+   "team": "Haiti",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 14.5,
+    "rpg": 1.5,
+    "apg": 0,
+    "spg": 0.5,
+    "bpg": 0,
+    "topg": 3
+   }
+  },
+  {
+   "player": "Semaj_XL",
+   "league": "Premier",
+   "team": "Serbia",
+   "games_played": 16,
+   "per_game": {
+    "ppg": 14.4,
+    "rpg": 0.8,
+    "apg": 1.5,
+    "spg": 0.8,
+    "bpg": 0.9,
+    "topg": 0.7
+   }
+  },
+  {
+   "player": "Noro",
+   "league": "Premier",
+   "team": "Saudi Arabia",
+   "games_played": 26,
+   "per_game": {
+    "ppg": 14.3,
+    "rpg": 7.2,
+    "apg": 1.8,
+    "spg": 1.8,
+    "bpg": 1.5,
+    "topg": 1
+   }
+  },
+  {
+   "player": "Kenjiseii",
+   "league": "Premier",
+   "team": "Haiti",
+   "games_played": 10,
+   "per_game": {
+    "ppg": 13.7,
+    "rpg": 4,
+    "apg": 2.3,
+    "spg": 0.1,
+    "bpg": 0.6,
+    "topg": 0.9
+   }
+  },
+  {
+   "player": "Venkz",
+   "league": "Premier",
+   "team": "Serbia",
+   "games_played": 13,
+   "per_game": {
+    "ppg": 13.6,
+    "rpg": 5.9,
+    "apg": 3.8,
+    "spg": 0.5,
+    "bpg": 0.7,
+    "topg": 0.8
+   }
+  },
+  {
+   "player": "Fyselement",
+   "league": "Premier",
+   "team": "USA",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 13.5,
+    "rpg": 1,
+    "apg": 2.5,
+    "spg": 2,
+    "bpg": 0,
+    "topg": 1.5
+   }
+  },
+  {
+   "player": "Supreme",
+   "league": "Premier",
+   "team": "Ireland",
+   "games_played": 22,
+   "per_game": {
+    "ppg": 13.4,
+    "rpg": 0.1,
+    "apg": 1.4,
+    "spg": 3,
+    "bpg": 0.1,
+    "topg": 0.5
+   }
+  },
+  {
+   "player": "TookyoEBT",
+   "league": "Premier",
+   "team": "Switzerland",
+   "games_played": 14,
+   "per_game": {
+    "ppg": 13.4,
+    "rpg": 0.9,
+    "apg": 1.9,
+    "spg": 0.9,
+    "bpg": 0.2,
+    "topg": 0.8
+   }
+  },
+  {
+   "player": "Murrda96YT",
+   "league": "Premier",
+   "team": "USA",
+   "games_played": 7,
+   "per_game": {
+    "ppg": 13.3,
+    "rpg": 1.3,
+    "apg": 1.1,
+    "spg": 0,
+    "bpg": 0.3,
+    "topg": 0.9
+   }
+  },
+  {
+   "player": "HoodGamer",
+   "league": "Premier",
+   "team": "USA",
+   "games_played": 6,
+   "per_game": {
+    "ppg": 13,
+    "rpg": 5.2,
+    "apg": 3.5,
+    "spg": 0.2,
+    "bpg": 0.8,
+    "topg": 2.5
+   }
+  },
+  {
+   "player": "Cooter",
+   "league": "Premier",
+   "team": "Switzerland",
+   "games_played": 20,
+   "per_game": {
+    "ppg": 12.7,
+    "rpg": 2.9,
+    "apg": 2.5,
+    "spg": 0.8,
+    "bpg": 0.3,
+    "topg": 1.1
+   }
+  },
+  {
+   "player": "Lilmane",
+   "league": "Premier",
+   "team": "Switzerland",
+   "games_played": 20,
+   "per_game": {
+    "ppg": 12.5,
+    "rpg": 3.9,
+    "apg": 10.6,
+    "spg": 1.6,
+    "bpg": 0.8,
+    "topg": 2.8
+   }
+  },
+  {
+   "player": "Knight",
+   "league": "Premier",
+   "team": "Mexico",
+   "games_played": 17,
+   "per_game": {
+    "ppg": 12.1,
+    "rpg": 1,
+    "apg": 10.9,
+    "spg": 0.1,
+    "bpg": 0.2,
+    "topg": 3.2
+   }
+  },
+  {
+   "player": "DR",
+   "league": "Premier",
+   "team": "Saudi Arabia",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 12,
+    "rpg": 6,
+    "apg": 1.5,
+    "spg": 0,
+    "bpg": 0,
+    "topg": 0.5
+   }
+  },
+  {
+   "player": "HunterJ",
+   "league": "Premier",
+   "team": "Switzerland",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 12,
+    "rpg": 1,
+    "apg": 0,
+    "spg": 0.5,
+    "bpg": 0,
+    "topg": 0.5
+   }
+  },
+  {
+   "player": "jaylonzopayrollent",
+   "league": "Premier",
+   "team": "Port-au-Price Pirates",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 12,
+    "rpg": 2.5,
+    "apg": 2,
+    "spg": 0,
+    "bpg": 1,
+    "topg": 0
+   }
+  },
+  {
+   "player": "Luper",
+   "league": "Premier",
+   "team": "Serbia",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 12,
+    "rpg": 1,
+    "apg": 1.5,
+    "spg": 3,
+    "bpg": 0.5,
+    "topg": 2
+   }
+  },
+  {
+   "player": "Zach",
+   "league": "Premier",
+   "team": "Ireland",
+   "games_played": 6,
+   "per_game": {
+    "ppg": 12,
+    "rpg": 1.5,
+    "apg": 1.8,
+    "spg": 1.3,
+    "bpg": 0.3,
+    "topg": 1.3
+   }
+  },
+  {
+   "player": "Dolla",
+   "league": "Premier",
+   "team": "Saudi Arabia",
+   "games_played": 7,
+   "per_game": {
+    "ppg": 11.9,
+    "rpg": 0.4,
+    "apg": 1.3,
+    "spg": 2,
+    "bpg": 0.1,
+    "topg": 0.6
+   }
+  },
+  {
+   "player": "rediscover ur batty side",
+   "league": "Premier",
+   "team": "Switzerland",
+   "games_played": 6,
+   "per_game": {
+    "ppg": 11.8,
+    "rpg": 0.3,
+    "apg": 2.2,
+    "spg": 2.2,
+    "bpg": 0,
+    "topg": 1
+   }
+  },
+  {
+   "player": "Havoc",
+   "league": "Premier",
+   "team": "Saudi Arabia",
+   "games_played": 16,
+   "per_game": {
+    "ppg": 11.8,
+    "rpg": 0.9,
+    "apg": 0.4,
+    "spg": 0.5,
+    "bpg": 0.3,
+    "topg": 0.7
+   }
+  },
+  {
+   "player": "Ghost",
+   "league": "Premier",
+   "team": "Brazil",
+   "games_played": 5,
+   "per_game": {
+    "ppg": 11.8,
+    "rpg": 4.4,
+    "apg": 1,
+    "spg": 1.6,
+    "bpg": 0.2,
+    "topg": 0.6
+   }
+  },
+  {
+   "player": "Winnebago",
+   "league": "Premier",
+   "team": "Haiti",
+   "games_played": 13,
+   "per_game": {
+    "ppg": 11.8,
+    "rpg": 12.6,
+    "apg": 3.2,
+    "spg": 0.9,
+    "bpg": 0.5,
+    "topg": 1.1
+   }
+  },
+  {
+   "player": "Bomb Enthusiast Enjoyer",
+   "league": "Premier",
+   "team": "Haiti",
+   "games_played": 17,
+   "per_game": {
+    "ppg": 11.8,
+    "rpg": 7.7,
+    "apg": 3.1,
+    "spg": 0.2,
+    "bpg": 0.8,
+    "topg": 1.8
+   }
+  },
+  {
+   "player": "Kompetxtive",
+   "league": "Premier",
+   "team": "India",
+   "games_played": 7,
+   "per_game": {
+    "ppg": 11.7,
+    "rpg": 6.7,
+    "apg": 5.1,
+    "spg": 4.3,
+    "bpg": 0.3,
+    "topg": 1.7
+   }
+  },
+  {
+   "player": "Jinx",
+   "league": "Premier",
+   "team": "Port-au-Price Pirates",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 11.5,
+    "rpg": 1.5,
+    "apg": 3,
+    "spg": 0,
+    "bpg": 0,
+    "topg": 1
+   }
+  },
+  {
+   "player": "Kns",
+   "league": "Premier",
+   "team": "USA",
+   "games_played": 4,
+   "per_game": {
+    "ppg": 11.5,
+    "rpg": 0.5,
+    "apg": 1.8,
+    "spg": 0.8,
+    "bpg": 0,
+    "topg": 1
+   }
+  },
+  {
+   "player": "Slumpsoo",
+   "league": "Premier",
+   "team": "Switzerland",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 11.5,
+    "rpg": 0.5,
+    "apg": 1,
+    "spg": 0.5,
+    "bpg": 0,
+    "topg": 1
+   }
+  },
+  {
+   "player": "CookieJay",
+   "league": "Premier",
+   "team": "Bangladesh",
+   "games_played": 18,
+   "per_game": {
+    "ppg": 11.4,
+    "rpg": 1.2,
+    "apg": 2.6,
+    "spg": 2,
+    "bpg": 0.1,
+    "topg": 1.6
+   }
+  },
+  {
+   "player": "Bishal",
+   "league": "Premier",
+   "team": "Bangladesh",
+   "games_played": 12,
+   "per_game": {
+    "ppg": 11.2,
+    "rpg": 0.4,
+    "apg": 7.7,
+    "spg": 0.2,
+    "bpg": 0,
+    "topg": 3.3
+   }
+  },
+  {
+   "player": "Swanson",
+   "league": "Premier",
+   "team": "Serbia",
+   "games_played": 17,
+   "per_game": {
+    "ppg": 11.2,
+    "rpg": 17.4,
+    "apg": 11,
+    "spg": 0.5,
+    "bpg": 2.2,
+    "topg": 1.7
+   }
+  },
+  {
+   "player": "Ammo",
+   "league": "Premier",
+   "team": "Ireland",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 10.5,
+    "rpg": 0.5,
+    "apg": 1.5,
+    "spg": 1.5,
+    "bpg": 0,
+    "topg": 1.5
+   }
+  },
+  {
+   "player": "D1lockz",
+   "league": "Premier",
+   "team": "Ireland",
+   "games_played": 15,
+   "per_game": {
+    "ppg": 10.5,
+    "rpg": 0.4,
+    "apg": 0.8,
+    "spg": 2.1,
+    "bpg": 0.1,
+    "topg": 0.3
+   }
+  },
+  {
+   "player": "Backbone Boogeyman",
+   "league": "Premier",
+   "team": "Egypt",
+   "games_played": 7,
+   "per_game": {
+    "ppg": 10.4,
+    "rpg": 5.3,
+    "apg": 1.9,
+    "spg": 1,
+    "bpg": 1.1,
+    "topg": 2
+   }
+  },
+  {
+   "player": "GOD DID",
+   "league": "Premier",
+   "team": "Saudi Arabia",
+   "games_played": 7,
+   "per_game": {
+    "ppg": 10.4,
+    "rpg": 0.4,
+    "apg": 1.1,
+    "spg": 1.5,
+    "bpg": 0.7,
+    "topg": 1.5
+   }
+  },
+  {
+   "player": "Farzinhossain",
+   "league": "Premier",
+   "team": "Bangladesh",
+   "games_played": 12,
+   "per_game": {
+    "ppg": 10.2,
+    "rpg": 1.5,
+    "apg": 1.8,
+    "spg": 0.4,
+    "bpg": 0.4,
+    "topg": 1.2
+   }
+  },
+  {
+   "player": "Money Bean",
+   "league": "Premier",
+   "team": "Bangladesh",
+   "games_played": 11,
+   "per_game": {
+    "ppg": 10.2,
+    "rpg": 1.7,
+    "apg": 4.2,
+    "spg": 2.5,
+    "bpg": 0.2,
+    "topg": 1.5
+   }
+  },
+  {
+   "player": "Bucket",
+   "league": "Premier",
+   "team": "Canada",
+   "games_played": 21,
+   "per_game": {
+    "ppg": 10,
+    "rpg": 0.6,
+    "apg": 2,
+    "spg": 2.5,
+    "bpg": 0.1,
+    "topg": 0.7
+   }
+  },
+  {
+   "player": "Kris",
+   "league": "Premier",
+   "team": "Bangladesh",
+   "games_played": 4,
+   "per_game": {
+    "ppg": 9.8,
+    "rpg": 6.5,
+    "apg": 2.5,
+    "spg": 0.8,
+    "bpg": 1.2,
+    "topg": 1.2
+   }
+  },
+  {
+   "player": "Anthony Davis",
+   "league": "Premier",
+   "team": "Canada",
+   "games_played": 5,
+   "per_game": {
+    "ppg": 9.6,
+    "rpg": 5,
+    "apg": 1.8,
+    "spg": 1.6,
+    "bpg": 1.2,
+    "topg": 0.4
+   }
+  },
+  {
+   "player": "HQreloadzz",
+   "league": "Premier",
+   "team": "USA",
+   "games_played": 13,
+   "per_game": {
+    "ppg": 9.5,
+    "rpg": 3.9,
+    "apg": 2.2,
+    "spg": 0.5,
+    "bpg": 0.8,
+    "topg": 1
+   }
+  },
+  {
+   "player": "Str8_Shootin_Blinkers",
+   "league": "Premier",
+   "team": "Haiti",
+   "games_played": 4,
+   "per_game": {
+    "ppg": 9.5,
+    "rpg": 4.2,
+    "apg": 3.8,
+    "spg": 0.2,
+    "bpg": 0.5,
+    "topg": 1.2
+   }
+  },
+  {
+   "player": "Huell Babineaux",
+   "league": "Premier",
+   "team": "Switzerland",
+   "games_played": 20,
+   "per_game": {
+    "ppg": 9.2,
+    "rpg": 8.9,
+    "apg": 2.9,
+    "spg": 0.5,
+    "bpg": 0.8,
+    "topg": 1.3
+   }
+  },
+  {
+   "player": "Doodie",
+   "league": "Premier",
+   "team": "Brazil",
+   "games_played": 22,
+   "per_game": {
+    "ppg": 9.1,
+    "rpg": 0.4,
+    "apg": 1.4,
+    "spg": 2.1,
+    "bpg": 0.1,
+    "topg": 0.5
+   }
+  },
+  {
+   "player": "Scam Likely",
+   "league": "Premier",
+   "team": "Ireland",
+   "games_played": 16,
+   "per_game": {
+    "ppg": 9.1,
+    "rpg": 12.4,
+    "apg": 2.2,
+    "spg": 0.2,
+    "bpg": 1.3,
+    "topg": 1
+   }
+  },
+  {
+   "player": "BANDIT LUCE",
+   "league": "Premier",
+   "team": "Ireland",
+   "games_played": 5,
+   "per_game": {
+    "ppg": 9,
+    "rpg": 0.8,
+    "apg": 1.2,
+    "spg": 0.4,
+    "bpg": 0,
+    "topg": 0.2
+   }
+  },
+  {
+   "player": "Dawgsnippa",
+   "league": "Premier",
+   "team": "Saudi Arabia",
+   "games_played": 5,
+   "per_game": {
+    "ppg": 9,
+    "rpg": 5.6,
+    "apg": 1.4,
+    "spg": 0.2,
+    "bpg": 0,
+    "topg": 1
+   }
+  },
+  {
+   "player": "Shotty2",
+   "league": "Premier",
+   "team": "Brazil",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 9,
+    "rpg": 2,
+    "apg": 1,
+    "spg": 2.3,
+    "bpg": 0,
+    "topg": 0
+   }
+  },
+  {
+   "player": "JadedDrippz",
+   "league": "Premier",
+   "team": "Egypt",
+   "games_played": 16,
+   "per_game": {
+    "ppg": 8.9,
+    "rpg": 9.4,
+    "apg": 2.4,
+    "spg": 0.7,
+    "bpg": 1.8,
+    "topg": 0.6
+   }
+  },
+  {
+   "player": "Nuqz",
+   "league": "Premier",
+   "team": "USA",
+   "games_played": 7,
+   "per_game": {
+    "ppg": 8.7,
+    "rpg": 5.3,
+    "apg": 2.9,
+    "spg": 0.4,
+    "bpg": 1,
+    "topg": 0.7
+   }
+  },
+  {
+   "player": "Deep",
+   "league": "Premier",
+   "team": "Canada",
+   "games_played": 25,
+   "per_game": {
+    "ppg": 8.6,
+    "rpg": 10.5,
+    "apg": 3.8,
+    "spg": 0.8,
+    "bpg": 1.2,
+    "topg": 1
+   }
+  },
+  {
+   "player": "Mad Hats",
+   "league": "Premier",
+   "team": "Egypt",
+   "games_played": 15,
+   "per_game": {
+    "ppg": 8.6,
+    "rpg": 1.1,
+    "apg": 1.8,
+    "spg": 1.4,
+    "bpg": 0.2,
+    "topg": 1.3
+   }
+  },
+  {
+   "player": "Loctavio",
+   "league": "Premier",
+   "team": "Mexico",
+   "games_played": 15,
+   "per_game": {
+    "ppg": 8.5,
+    "rpg": 0.9,
+    "apg": 0.7,
+    "spg": 1.1,
+    "bpg": 0.1,
+    "topg": 0.3
+   }
+  },
+  {
+   "player": "Luigi",
+   "league": "Premier",
+   "team": "Canada",
+   "games_played": 9,
+   "per_game": {
+    "ppg": 8.4,
+    "rpg": 6.1,
+    "apg": 3.7,
+    "spg": 0.3,
+    "bpg": 0.4,
+    "topg": 0.8
+   }
+  },
+  {
+   "player": "darceknight",
+   "league": "Premier",
+   "team": "Ireland",
+   "games_played": 20,
+   "per_game": {
+    "ppg": 8.4,
+    "rpg": 6.9,
+    "apg": 3.2,
+    "spg": 1.1,
+    "bpg": 1,
+    "topg": 0.7
+   }
+  },
+  {
+   "player": "Valtras",
+   "league": "Premier",
+   "team": "USA",
+   "games_played": 10,
+   "per_game": {
+    "ppg": 8.2,
+    "rpg": 3.1,
+    "apg": 2.3,
+    "spg": 0.7,
+    "bpg": 0.6,
+    "topg": 0.3
+   }
+  },
+  {
+   "player": "Backyard Boogeyman",
+   "league": "Premier",
+   "team": "Egypt",
+   "games_played": 8,
+   "per_game": {
+    "ppg": 8,
+    "rpg": 8.2,
+    "apg": 1.4,
+    "spg": 0.4,
+    "bpg": 1,
+    "topg": 2.1
+   }
+  },
+  {
+   "player": "R0BDOG32",
+   "league": "Premier",
+   "team": "USA",
+   "games_played": 1,
+   "per_game": {
+    "ppg": 8,
+    "rpg": 3,
+    "apg": 2,
+    "spg": 3,
+    "bpg": 1,
+    "topg": 0
+   }
+  },
+  {
+   "player": "JaeAustin",
+   "league": "Premier",
+   "team": "Canada",
+   "games_played": 18,
+   "per_game": {
+    "ppg": 7.9,
+    "rpg": 5.9,
+    "apg": 1.6,
+    "spg": 1.9,
+    "bpg": 0.8,
+    "topg": 0.4
+   }
+  },
+  {
+   "player": "sai",
+   "league": "Premier",
+   "team": "India",
+   "games_played": 16,
+   "per_game": {
+    "ppg": 7.9,
+    "rpg": 3,
+    "apg": 0.6,
+    "spg": 1.1,
+    "bpg": 0.8,
+    "topg": 0.2
+   }
+  },
+  {
+   "player": "Chromey",
+   "league": "Premier",
+   "team": "Saudi Arabia",
+   "games_played": 13,
+   "per_game": {
+    "ppg": 7.8,
+    "rpg": 0.9,
+    "apg": 1.1,
+    "spg": 1,
+    "bpg": 0.2,
+    "topg": 0.5
+   }
+  },
+  {
+   "player": "Kazumisai",
+   "league": "Premier",
+   "team": "USA",
+   "games_played": 10,
+   "per_game": {
+    "ppg": 7.6,
+    "rpg": 7.9,
+    "apg": 3.4,
+    "spg": 0.4,
+    "bpg": 0.6,
+    "topg": 1.2
+   }
+  },
+  {
+   "player": "Mewzerk",
+   "league": "Premier",
+   "team": "Bangladesh",
+   "games_played": 18,
+   "per_game": {
+    "ppg": 7.6,
+    "rpg": 10.1,
+    "apg": 3.6,
+    "spg": 0.2,
+    "bpg": 2.3,
+    "topg": 2.1
+   }
+  },
+  {
+   "player": "Romi",
+   "league": "Premier",
+   "team": "Brazil",
+   "games_played": 12,
+   "per_game": {
+    "ppg": 7.4,
+    "rpg": 1.3,
+    "apg": 0.9,
+    "spg": 0.8,
+    "bpg": 0.4,
+    "topg": 0.2
+   }
+  },
+  {
+   "player": "last Airbender",
+   "league": "Premier",
+   "team": "Saudi Arabia",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 7.3,
+    "rpg": 9.7,
+    "apg": 2,
+    "spg": 0,
+    "bpg": 1.3,
+    "topg": 2
+   }
+  },
+  {
+   "player": "Tracy",
+   "league": "Premier",
+   "team": "Saudi Arabia",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 7.3,
+    "rpg": 2,
+    "apg": 1.3,
+    "spg": 1,
+    "bpg": 0,
+    "topg": 1.3
+   }
+  },
+  {
+   "player": "Raymond Reddington",
+   "league": "Premier",
+   "team": "Haiti",
+   "games_played": 19,
+   "per_game": {
+    "ppg": 7.3,
+    "rpg": 1.6,
+    "apg": 7.4,
+    "spg": 1.4,
+    "bpg": 0.1,
+    "topg": 2.8
+   }
+  },
+  {
+   "player": "Insanitii",
+   "league": "Premier",
+   "team": "Brazil",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 7,
+    "rpg": 9.7,
+    "apg": 1,
+    "spg": 0.3,
+    "bpg": 1.7,
+    "topg": 1.7
+   }
+  },
+  {
+   "player": "Jester",
+   "league": "Premier",
+   "team": "India",
+   "games_played": 5,
+   "per_game": {
+    "ppg": 7,
+    "rpg": 1.2,
+    "apg": 1.6,
+    "spg": 2.2,
+    "bpg": 0,
+    "topg": 0.4
+   }
+  },
+  {
+   "player": "LostChronos",
+   "league": "Premier",
+   "team": "India",
+   "games_played": 10,
+   "per_game": {
+    "ppg": 7,
+    "rpg": 0.6,
+    "apg": 0.8,
+    "spg": 1.6,
+    "bpg": 0.1,
+    "topg": 0.2
+   }
+  },
+  {
+   "player": "Lament",
+   "league": "Premier",
+   "team": "Ireland",
+   "games_played": 9,
+   "per_game": {
+    "ppg": 6.9,
+    "rpg": 4,
+    "apg": 1.9,
+    "spg": 3.1,
+    "bpg": 0.7,
+    "topg": 0.9
+   }
+  },
+  {
+   "player": "TTV San",
+   "league": "Premier",
+   "team": "Brazil",
+   "games_played": 18,
+   "per_game": {
+    "ppg": 6.9,
+    "rpg": 12.9,
+    "apg": 2.9,
+    "spg": 0.1,
+    "bpg": 1.4,
+    "topg": 0.9
+   }
+  },
+  {
+   "player": "Acidic Shooter",
+   "league": "Premier",
+   "team": "Egypt",
+   "games_played": 4,
+   "per_game": {
+    "ppg": 6.5,
+    "rpg": 2,
+    "apg": 2.5,
+    "spg": 1.5,
+    "bpg": 0.8,
+    "topg": 1.2
+   }
+  },
+  {
+   "player": "benji.will",
+   "league": "Premier",
+   "team": "Switzerland",
+   "games_played": 4,
+   "per_game": {
+    "ppg": 6.2,
+    "rpg": 0.5,
+    "apg": 0.5,
+    "spg": 0.8,
+    "bpg": 0,
+    "topg": 0.8
+   }
+  },
+  {
+   "player": "Burningrass22",
+   "league": "Premier",
+   "team": "USA",
+   "games_played": 4,
+   "per_game": {
+    "ppg": 6,
+    "rpg": 1.8,
+    "apg": 0,
+    "spg": 0.2,
+    "bpg": 0.8,
+    "topg": 1
+   }
+  },
+  {
+   "player": "Hint of Lime",
+   "league": "Premier",
+   "team": "Maui Mantis Shrimp",
+   "games_played": 4,
+   "per_game": {
+    "ppg": 5.8,
+    "rpg": 5.8,
+    "apg": 2.8,
+    "spg": 0.8,
+    "bpg": 0.5,
+    "topg": 2.5
+   }
+  },
+  {
+   "player": "Robdog32",
+   "league": "Premier",
+   "team": "USA",
+   "games_played": 7,
+   "per_game": {
+    "ppg": 5.7,
+    "rpg": 7.6,
+    "apg": 1.3,
+    "spg": 0.4,
+    "bpg": 1.1,
+    "topg": 0.4
+   }
+  },
+  {
+   "player": "Tavianot",
+   "league": "Premier",
+   "team": "Egypt",
+   "games_played": 9,
+   "per_game": {
+    "ppg": 5.6,
+    "rpg": 4.2,
+    "apg": 3.3,
+    "spg": 0.2,
+    "bpg": 0.4,
+    "topg": 1.1
+   }
+  },
+  {
+   "player": "Manstallion",
+   "league": "Premier",
+   "team": "Switzerland",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 5.5,
+    "rpg": 7,
+    "apg": 3.5,
+    "spg": 2.5,
+    "bpg": 2,
+    "topg": 4
+   }
+  },
+  {
+   "player": "Senju",
+   "league": "Premier",
+   "team": "Brazil",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 5.5,
+    "rpg": 1,
+    "apg": 2,
+    "spg": 4,
+    "bpg": 0.5,
+    "topg": 0
+   }
+  },
+  {
+   "player": "Pencilvester",
+   "league": "Premier",
+   "team": "Egypt",
+   "games_played": 9,
+   "per_game": {
+    "ppg": 5.3,
+    "rpg": 3.6,
+    "apg": 0.8,
+    "spg": 1.4,
+    "bpg": 0.8,
+    "topg": 1.4
+   }
+  },
+  {
+   "player": "Zaguinho",
+   "league": "Premier",
+   "team": "Mexico",
+   "games_played": 15,
+   "per_game": {
+    "ppg": 5.3,
+    "rpg": 10.6,
+    "apg": 3,
+    "spg": 0.2,
+    "bpg": 0.8,
+    "topg": 1.3
+   }
+  },
+  {
+   "player": "Splash Bandicoot",
+   "league": "Premier",
+   "team": "Ireland",
+   "games_played": 4,
+   "per_game": {
+    "ppg": 5.2,
+    "rpg": 0.5,
+    "apg": 0.5,
+    "spg": 1,
+    "bpg": 0.2,
+    "topg": 0.2
+   }
+  },
+  {
+   "player": "FreeSmokeTV",
+   "league": "Premier",
+   "team": "Port-au-Price Pirates",
+   "games_played": 10,
+   "per_game": {
+    "ppg": 5.2,
+    "rpg": 1.5,
+    "apg": 3.3,
+    "spg": 1.1,
+    "bpg": 0.1,
+    "topg": 2
+   }
+  },
+  {
+   "player": "Biggie Cheese",
+   "league": "Premier",
+   "team": "Switzerland",
+   "games_played": 6,
+   "per_game": {
+    "ppg": 5.2,
+    "rpg": 6.5,
+    "apg": 1.7,
+    "spg": 0.3,
+    "bpg": 0.7,
+    "topg": 1.7
+   }
+  },
+  {
+   "player": "Opalsquidd",
+   "league": "Premier",
+   "team": "Serbia",
+   "games_played": 9,
+   "per_game": {
+    "ppg": 4.8,
+    "rpg": 1.1,
+    "apg": 2,
+    "spg": 0.2,
+    "bpg": 0,
+    "topg": 0.9
+   }
+  },
+  {
+   "player": "GoochGobblerOfTheUpperWestSide",
+   "league": "Premier",
+   "team": "Mexico",
+   "games_played": 4,
+   "per_game": {
+    "ppg": 4.2,
+    "rpg": 1.8,
+    "apg": 0.5,
+    "spg": 0.5,
+    "bpg": 0.2,
+    "topg": 0.8
+   }
+  },
+  {
+   "player": "need a crew",
+   "league": "Premier",
+   "team": "Brazil",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 4,
+    "rpg": 8,
+    "apg": 2,
+    "spg": 0,
+    "bpg": 1,
+    "topg": 0
+   }
+  },
+  {
+   "player": "Solid Snake",
+   "league": "Premier",
+   "team": "Serbia",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 3.5,
+    "rpg": 6.5,
+    "apg": 1.5,
+    "spg": 0,
+    "bpg": 1,
+    "topg": 1.5
+   }
+  },
+  {
+   "player": "DaRpPlug KYT/Twitch",
+   "league": "Premier",
+   "team": "Saudi Arabia",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 3,
+    "rpg": 6,
+    "apg": 2.5,
+    "spg": 0,
+    "bpg": 1,
+    "topg": 1
+   }
+  },
+  {
+   "player": "Old Man Zangetsu",
+   "league": "Premier",
+   "team": "Brazil",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 2.5,
+    "rpg": 0,
+    "apg": 0.5,
+    "spg": 0,
+    "bpg": 0,
+    "topg": 0.5
+   }
+  },
+  {
+   "player": "sid",
+   "league": "Premier",
+   "team": "India",
+   "games_played": 4,
+   "per_game": {
+    "ppg": 2.2,
+    "rpg": 2.5,
+    "apg": 0.5,
+    "spg": 0.5,
+    "bpg": 0.5,
+    "topg": 0.5
+   }
+  },
+  {
+   "player": "Chuck",
+   "league": "Premier",
+   "team": "Ireland",
+   "games_played": 1,
+   "per_game": {
+    "ppg": 2,
+    "rpg": 8,
+    "apg": 3,
+    "spg": 0,
+    "bpg": 1,
+    "topg": 0
+   }
+  },
+  {
+   "player": "Super Booty Hole Hair",
+   "league": "Premier",
+   "team": "Serbia",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 2,
+    "rpg": 8.3,
+    "apg": 3,
+    "spg": 0,
+    "bpg": 0.7,
+    "topg": 1
+   }
+  },
+  {
+   "player": "ThatBoyAshh",
+   "league": "G League",
+   "team": "Haiti",
+   "games_played": 1,
+   "per_game": {
+    "ppg": 36,
+    "rpg": 0,
+    "apg": 4,
+    "spg": 0,
+    "bpg": 0,
+    "topg": 0
+   }
+  },
+  {
+   "player": "BANDIT LUCE",
+   "league": "G League",
+   "team": "Ireland",
+   "games_played": 8,
+   "per_game": {
+    "ppg": 34.9,
+    "rpg": 0.8,
+    "apg": 7.5,
+    "spg": 0.6,
+    "bpg": 0,
+    "topg": 2.1
+   }
+  },
+  {
+   "player": "Thump",
+   "league": "G League",
+   "team": "Maui Mantis Shrimp",
+   "games_played": 1,
+   "per_game": {
+    "ppg": 24,
+    "rpg": 0,
+    "apg": 2,
+    "spg": 1,
+    "bpg": 0,
+    "topg": 0
+   }
+  },
+  {
+   "player": "Ace",
+   "league": "G League",
+   "team": "Canada",
+   "games_played": 10,
+   "per_game": {
+    "ppg": 20.2,
+    "rpg": 1.8,
+    "apg": 2.8,
+    "spg": 0.9,
+    "bpg": 0.2,
+    "topg": 0.9
+   }
+  },
+  {
+   "player": "Tracy",
+   "league": "G League",
+   "team": "Saudi Arabia",
+   "games_played": 1,
+   "per_game": {
+    "ppg": 18,
+    "rpg": 2,
+    "apg": 1,
+    "spg": 0,
+    "bpg": 2,
+    "topg": 1
+   }
+  },
+  {
+   "player": "B+",
+   "league": "G League",
+   "team": "Canada",
+   "games_played": 10,
+   "per_game": {
+    "ppg": 16.6,
+    "rpg": 2.6,
+    "apg": 4.1,
+    "spg": 2.1,
+    "bpg": 0.6,
+    "topg": 0.9
+   }
+  },
+  {
+   "player": "Rayyan",
+   "league": "G League",
+   "team": "Egypt",
+   "games_played": 4,
+   "per_game": {
+    "ppg": 16.2,
+    "rpg": 1.2,
+    "apg": 1,
+    "spg": 2.8,
+    "bpg": 0,
+    "topg": 0.5
+   }
+  },
+  {
+   "player": "RanOffThaPlug2x",
+   "league": "G League",
+   "team": "Port-au-Price Pirates",
+   "games_played": 1,
+   "per_game": {
+    "ppg": 16,
+    "rpg": 1,
+    "apg": 5,
+    "spg": 0,
+    "bpg": 0,
+    "topg": 2
+   }
+  },
+  {
+   "player": "Kenjiseii",
+   "league": "G League",
+   "team": "Haiti",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 15.3,
+    "rpg": 1.3,
+    "apg": 2,
+    "spg": 1,
+    "bpg": 0.3,
+    "topg": 0
+   }
+  },
+  {
+   "player": "Need a Crew",
+   "league": "G League",
+   "team": "Brazil",
+   "games_played": 10,
+   "per_game": {
+    "ppg": 14.7,
+    "rpg": 9.2,
+    "apg": 3.8,
+    "spg": 0.3,
+    "bpg": 1.3,
+    "topg": 1.2
+   }
+  },
+  {
+   "player": "Midwest",
+   "league": "G League",
+   "team": "Brazil",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 14.7,
+    "rpg": 1,
+    "apg": 5.7,
+    "spg": 1,
+    "bpg": 0,
+    "topg": 2.7
+   }
+  },
+  {
+   "player": "Ammo",
+   "league": "G League",
+   "team": "Ireland",
+   "games_played": 8,
+   "per_game": {
+    "ppg": 14,
+    "rpg": 0.9,
+    "apg": 5.6,
+    "spg": 2.8,
+    "bpg": 0,
+    "topg": 1.6
+   }
+  },
+  {
+   "player": "Getonhotz",
+   "league": "G League",
+   "team": "Shared crew",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 14,
+    "rpg": 1,
+    "apg": 3.3,
+    "spg": 1.3,
+    "bpg": 0,
+    "topg": 1
+   }
+  },
+  {
+   "player": "Reebok Robert",
+   "league": "G League",
+   "team": "Maui Mantis Shrimp",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 14,
+    "rpg": 9,
+    "apg": 2,
+    "spg": 0,
+    "bpg": 2.5,
+    "topg": 0.5
+   }
+  },
+  {
+   "player": "Jean-Marc",
+   "league": "G League",
+   "team": "Brazil",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 13.5,
+    "rpg": 3,
+    "apg": 1.5,
+    "spg": 5,
+    "bpg": 0.5,
+    "topg": 2
+   }
+  },
+  {
+   "player": "joke is back",
+   "league": "G League",
+   "team": "Canada",
+   "games_played": 5,
+   "per_game": {
+    "ppg": 13.4,
+    "rpg": 0.8,
+    "apg": 0.6,
+    "spg": 1.2,
+    "bpg": 0.2,
+    "topg": 0
+   }
+  },
+  {
+   "player": "Romi",
+   "league": "G League",
+   "team": "Brazil",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 13,
+    "rpg": 1,
+    "apg": 2,
+    "spg": 1,
+    "bpg": 0.5,
+    "topg": 0.5
+   }
+  },
+  {
+   "player": "Webwon",
+   "league": "G League",
+   "team": "Canada",
+   "games_played": 8,
+   "per_game": {
+    "ppg": 12.9,
+    "rpg": 1.9,
+    "apg": 12.5,
+    "spg": 2.2,
+    "bpg": 0,
+    "topg": 2.8
+   }
+  },
+  {
+   "player": "Jinx",
+   "league": "G League",
+   "team": "Port-au-Price Pirates",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 12.7,
+    "rpg": 0,
+    "apg": 4,
+    "spg": 0.3,
+    "bpg": 0,
+    "topg": 1.7
+   }
+  },
+  {
+   "player": "Tavianot",
+   "league": "G League",
+   "team": "Maui Mantis Shrimp",
+   "games_played": 5,
+   "per_game": {
+    "ppg": 12,
+    "rpg": 1,
+    "apg": 6.2,
+    "spg": 0,
+    "bpg": 0.2,
+    "topg": 3
+   }
+  },
+  {
+   "player": "Captain Kicka",
+   "league": "G League",
+   "team": "Ireland",
+   "games_played": 7,
+   "per_game": {
+    "ppg": 11.6,
+    "rpg": 3.6,
+    "apg": 2.9,
+    "spg": 1,
+    "bpg": 0.5,
+    "topg": 0.3
+   }
+  },
+  {
+   "player": "Dawgsnippa",
+   "league": "G League",
+   "team": "Ireland",
+   "games_played": 4,
+   "per_game": {
+    "ppg": 11.2,
+    "rpg": 2.8,
+    "apg": 0.8,
+    "spg": 0.3,
+    "bpg": 0.3,
+    "topg": 0.7
+   }
+  },
+  {
+   "player": "Hint of Lime",
+   "league": "G League",
+   "team": "Maui Mantis Shrimp",
+   "games_played": 10,
+   "per_game": {
+    "ppg": 11.2,
+    "rpg": 3.8,
+    "apg": 7.8,
+    "spg": 0.6,
+    "bpg": 1,
+    "topg": 2.5
+   }
+  },
+  {
+   "player": "Wick",
+   "league": "G League",
+   "team": "Canada",
+   "games_played": 10,
+   "per_game": {
+    "ppg": 11.2,
+    "rpg": 9.1,
+    "apg": 3.7,
+    "spg": 0.7,
+    "bpg": 0.7,
+    "topg": 1.4
+   }
+  },
+  {
+   "player": "XBrandimoniumX",
+   "league": "G League",
+   "team": "Port-au-Price Pirates",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 10.7,
+    "rpg": 5.3,
+    "apg": 1.7,
+    "spg": 0.7,
+    "bpg": 0,
+    "topg": 2
+   }
+  },
+  {
+   "player": "Jerd",
+   "league": "G League",
+   "team": "Brazil",
+   "games_played": 7,
+   "per_game": {
+    "ppg": 9.9,
+    "rpg": 4.1,
+    "apg": 2.3,
+    "spg": 0,
+    "bpg": 0,
+    "topg": 0.8
+   }
+  },
+  {
+   "player": "Senju",
+   "league": "G League",
+   "team": "Brazil",
+   "games_played": 5,
+   "per_game": {
+    "ppg": 9.2,
+    "rpg": 1.4,
+    "apg": 2,
+    "spg": 1.4,
+    "bpg": 0.6,
+    "topg": 0.8
+   }
+  },
+  {
+   "player": "BabyGlitchHOF",
+   "league": "G League",
+   "team": "Port-au-Price Pirates",
+   "games_played": 1,
+   "per_game": {
+    "ppg": 9,
+    "rpg": 1,
+    "apg": 9,
+    "spg": 2,
+    "bpg": 1,
+    "topg": 0
+   }
+  },
+  {
+   "player": "Backbone Boogeyman",
+   "league": "G League",
+   "team": "Maui Mantis Shrimp",
+   "games_played": 4,
+   "per_game": {
+    "ppg": 9,
+    "rpg": 8.5,
+    "apg": 1.5,
+    "spg": 0.2,
+    "bpg": 1.8,
+    "topg": 2.8
+   }
+  },
+  {
+   "player": "DR",
+   "league": "G League",
+   "team": "Saudi Arabia",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 9,
+    "rpg": 0.5,
+    "apg": 2,
+    "spg": 1.5,
+    "bpg": 0.5,
+    "topg": 1.5
+   }
+  },
+  {
+   "player": "RxM 4L",
+   "league": "G League",
+   "team": "Ireland",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 9,
+    "rpg": 0,
+    "apg": 4,
+    "spg": 1,
+    "bpg": 0,
+    "topg": 2
+   }
+  },
+  {
+   "player": "Splash Bandicoot",
+   "league": "G League",
+   "team": "Ireland",
+   "games_played": 8,
+   "per_game": {
+    "ppg": 8.5,
+    "rpg": 8.2,
+    "apg": 1.1,
+    "spg": 0.4,
+    "bpg": 0.4,
+    "topg": 1.1
+   }
+  },
+  {
+   "player": "Cerifis",
+   "league": "G League",
+   "team": "Maui Mantis Shrimp",
+   "games_played": 10,
+   "per_game": {
+    "ppg": 8,
+    "rpg": 1.1,
+    "apg": 1.9,
+    "spg": 1.6,
+    "bpg": 0.3,
+    "topg": 0.9
+   }
+  },
+  {
+   "player": "IQ Official",
+   "league": "G League",
+   "team": "Ireland",
+   "games_played": 5,
+   "per_game": {
+    "ppg": 8,
+    "rpg": 0.6,
+    "apg": 1.6,
+    "spg": 1.2,
+    "bpg": 0,
+    "topg": 0.8
+   }
+  },
+  {
+   "player": "Mad Hats",
+   "league": "G League",
+   "team": "Egypt",
+   "games_played": 1,
+   "per_game": {
+    "ppg": 8,
+    "rpg": 6,
+    "apg": 3,
+    "spg": 2,
+    "bpg": 1,
+    "topg": 0
+   }
+  },
+  {
+   "player": "zach",
+   "league": "G League",
+   "team": "Ireland",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 7.3,
+    "rpg": 6.7,
+    "apg": 2.7,
+    "spg": 2.3,
+    "bpg": 2,
+    "topg": 0.3
+   }
+  },
+  {
+   "player": "DaRpPlug KYT/Twitch",
+   "league": "G League",
+   "team": "Brazil",
+   "games_played": 1,
+   "per_game": {
+    "ppg": 7,
+    "rpg": 4,
+    "apg": 0,
+    "spg": 0,
+    "bpg": 1,
+    "topg": 0
+   }
+  },
+  {
+   "player": "Soul",
+   "league": "G League",
+   "team": "Maui Mantis Shrimp",
+   "games_played": 6,
+   "per_game": {
+    "ppg": 7,
+    "rpg": 3.8,
+    "apg": 1,
+    "spg": 0.5,
+    "bpg": 0.8,
+    "topg": 1.2
+   }
+  },
+  {
+   "player": "Pencilvester",
+   "league": "G League",
+   "team": "Maui Mantis Shrimp",
+   "games_played": 5,
+   "per_game": {
+    "ppg": 6.2,
+    "rpg": 0.4,
+    "apg": 1,
+    "spg": 1.4,
+    "bpg": 0,
+    "topg": 1
+   }
+  },
+  {
+   "player": "Forsaken",
+   "league": "G League",
+   "team": "Port-au-Price Pirates",
+   "games_played": 1,
+   "per_game": {
+    "ppg": 6,
+    "rpg": 5,
+    "apg": 4,
+    "spg": 2,
+    "bpg": 1,
+    "topg": 1
+   }
+  },
+  {
+   "player": "GopherGuts",
+   "league": "G League",
+   "team": "Maui Mantis Shrimp",
+   "games_played": 2,
+   "per_game": {
+    "ppg": 6,
+    "rpg": 1,
+    "apg": 3,
+    "spg": 0,
+    "bpg": 0,
+    "topg": 2
+   }
+  },
+  {
+   "player": "Winnebago",
+   "league": "G League",
+   "team": "Haiti",
+   "games_played": 1,
+   "per_game": {
+    "ppg": 6,
+    "rpg": 14,
+    "apg": 4,
+    "spg": 1,
+    "bpg": 1,
+    "topg": 1
+   }
+  },
+  {
+   "player": "sshonk",
+   "league": "G League",
+   "team": "Brazil",
+   "games_played": 8,
+   "per_game": {
+    "ppg": 5.6,
+    "rpg": 5,
+    "apg": 1.5,
+    "spg": 0.2,
+    "bpg": 1.2,
+    "topg": 0.4
+   }
+  },
+  {
+   "player": "TripleSevenKevin",
+   "league": "G League",
+   "team": "Port-au-Price Pirates",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 5,
+    "rpg": 13,
+    "apg": 3.7,
+    "spg": 0.3,
+    "bpg": 1.7,
+    "topg": 1
+   }
+  },
+  {
+   "player": "Chewie",
+   "league": "G League",
+   "team": "Canada",
+   "games_played": 5,
+   "per_game": {
+    "ppg": 4.2,
+    "rpg": 7.4,
+    "apg": 1.8,
+    "spg": 0.8,
+    "bpg": 0.6,
+    "topg": 0.4
+   }
+  },
+  {
+   "player": "Icon",
+   "league": "G League",
+   "team": "Port-au-Price Pirates",
+   "games_played": 3,
+   "per_game": {
+    "ppg": 3.7,
+    "rpg": 1,
+    "apg": 4.7,
+    "spg": 0,
+    "bpg": 0,
+    "topg": 2
+   }
+  }
+ ],
+ "unknowns": [
+  "Regular-season snapshot as of December 9, 2026. Premier box scores run through Dec 5 (128 posted), G League through Nov 21 (21 posted). No game-by-game results or box scores were available, only standings and per-game averages.",
+  "Premier standings include Haiti forfeits to Bangladesh and Switzerland (2-0 each), Canada's forfeit win over India, and one confirmed win each for Brazil over Egypt and Canada over Haiti with box scores pending. Mexico's record stays listed after its withdrawal.",
+  "G League standings include Maui's forfeit win over Brazil and Port-au-Price's confirmed win over Brazil without a box score. Shared-crew results follow the source site's assignments for Ireland and Brazil. India, Mexico, Saudi Arabia, Serbia, Switzerland and USA were listed at 0-0 and are left out.",
+  "Points for and against count scored games only; wins without scores count in the record.",
+  "Some players' steals, blocks and turnovers averages use fewer games than their games played, because some box scores lacked those entries.",
+  "A player's team is the affiliation the source site showed; averages include team changes within a league. \"Shared crew\" means Ireland / Brazil / Saudi Arabia.",
+  "No shooting stats or fouls were available."
+ ]
+}

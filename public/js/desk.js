@@ -278,7 +278,7 @@ async function pastAction(el, t) {
       setMsg(msg, 'Importing…');
       const r = await api('/api/admin/past-seasons', { method: 'POST', body: pastDoc });
       pastDoc = null;
-      pastNote = `${r.season} imported: ${r.counts.games} games, ${r.counts.lines} box score lines, ${r.linked.length} names matched to profiles.`;
+      pastNote = `${r.season} imported: ${r.counts.games} games, ${r.counts.lines} box score lines${r.counts.totals ? `, ${r.counts.totals} season lines` : ''}, ${r.linked.length} names matched to profiles.`;
       await store.refresh();
       return;
     }

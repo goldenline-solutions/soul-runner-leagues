@@ -23,6 +23,9 @@ const arr = v => (Array.isArray(v) ? v : []);
 const low = s => s.toLowerCase();
 const day = v => (/^\d{4}-\d{2}-\d{2}$/.test(str(v)) ? str(v) : null);
 const whole = (v, max) => Number.isInteger(v) && v >= 0 && v <= max;
+const count = (v, max) => (whole(v, max) ? v : null);
+// Per-game columns of a summary line, and the box score stat each one averages.
+const PER_GAME = { ppg: 'pts', rpg: 'reb', apg: 'ast', spg: 'stl', bpg: 'blk', topg: 'tov' };
 const json = (v, fallback) => { try { return JSON.parse(v); } catch { return fallback; } };
 
 // Checks a file and returns its rows. Problems that stop an import go in `errors`; things worth
@@ -88,6 +91,11 @@ export function readExport(doc) {
       teams.set(teamKey(league, name), {
         league, name, abbreviation: str(t.abbreviation, 12), owner: str(t.owner),
         captains: arr(t.captains).map(c => str(c)).filter(Boolean).slice(0, 10), roster,
+        // The standings line the source shows; used when the file has no games for the league.
+        record: {
+          wins: count(t.final_record?.wins, 10000), losses: count(t.final_record?.losses, 10000),
+          points_for: count(t.final_record?.points_for, 1000000), points_against: count(t.final_record?.points_against, 1000000),
+        },
       });
     }
   }
@@ -97,7 +105,7 @@ export function readExport(doc) {
   const games = [];
   let lineCount = 0;
   const list = arr(doc.games);
-  if (!Array.isArray(doc.games)) err('games is missing.');
+  if (!Array.isArray(doc.games) && !arr(doc.season_totals).length) err('games is missing.');
   if (list.length > MAX_GAMES) err(`games: ${list.length} games is more than this site imports at once (${MAX_GAMES}).`);
   for (const [i, g] of list.slice(0, MAX_GAMES).entries()) {
     const league = leagues.find(x => low(x) === low(str(g?.league)));
@@ -147,6 +155,24 @@ export function readExport(doc) {
       overtime: typeof g.overtime === 'boolean' ? g.overtime : null, notes: str(g.notes, 300), lines,
     });
   }
+  // Season lines per player: per-game averages ("per_game"), or totals that are divided by the
+  // games played. Shown when the file has no box scores for the league.
+  const totals = [];
+  for (const [i, s] of arr(doc.season_totals).entries()) {
+    const where = `season_totals[${i}]`;
+    const league = leagues.find(x => low(x) === low(str(s?.league))) ?? (leagues.length === 1 ? leagues[0] : null);
+    if (!league) { err(`${where}: league "${str(s?.league)}" is not in leagues.`); continue; }
+    const p = person(s.player, where);
+    if (!p) continue;
+    if (!whole(s.games_played, 10000) || !s.games_played) { err(`${where}: ${p.name} needs games_played of 1 or more.`); continue; }
+    if (totals.some(x => x.person === p && x.league === league)) { err(`${where}: ${p.name} has more than one line in ${league}.`); continue; }
+    const line = { person: p, league, team: str(s.team), gp: s.games_played };
+    for (const [col, stat] of Object.entries(PER_GAME)) {
+      const avg = s.per_game?.[col], sum = s.totals?.[stat];
+      line[col] = typeof avg === 'number' && avg >= 0 && avg < 1000 ? avg : whole(sum, 100000) ? sum / s.games_played : null;
+    }
+    totals.push(line);
+  }
   if (people.size > MAX_PEOPLE) err(`players: ${people.size} players is more than this site imports at once (${MAX_PEOPLE}).`);
   if (unlisted.size) {
     const names = [...unlisted];
@@ -159,8 +185,8 @@ export function readExport(doc) {
     .filter(a => a.award && a.winner).slice(0, 100);
   const unknowns = arr(doc.unknowns).map(u => str(u, 400)).filter(Boolean).slice(0, MAX_NOTES);
   return {
-    season, leagues, teams: [...teams.values()], people: [...people.values()], games, awards, unknowns, errors, warnings,
-    counts: { leagues: leagues.length, teams: teams.size, players: people.size, games: games.length, lines: lineCount },
+    season, leagues, teams: [...teams.values()], people: [...people.values()], games, totals, awards, unknowns, errors, warnings,
+    counts: { leagues: leagues.length, teams: teams.size, players: people.size, games: games.length, lines: lineCount, totals: totals.length },
   };
 }
 
@@ -254,8 +280,8 @@ export async function importSeason(db, doc) {
       VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, s.name, s.video_game, s.start_date, s.end_date, s.source,
     JSON.stringify(parsed.awards), JSON.stringify(parsed.unknowns));
 
-    const teamRows = await insertMany(t, 'past_teams', ['season_id', 'league', 'name', 'abbreviation', 'owner', 'captains'],
-      parsed.teams.map(x => [id, x.league, x.name, x.abbreviation, x.owner, JSON.stringify(x.captains)]), 'id, league, name');
+    const teamRows = await insertMany(t, 'past_teams', ['season_id', 'league', 'name', 'abbreviation', 'owner', 'captains', 'wins', 'losses', 'points_for', 'points_against'],
+      parsed.teams.map(x => [id, x.league, x.name, x.abbreviation, x.owner, JSON.stringify(x.captains), x.record.wins, x.record.losses, x.record.points_for, x.record.points_against]), 'id, league, name');
     const teamId = new Map(teamRows.map(r => [`${r.league}\n${r.name}`, r.id]));
     const tid = x => teamId.get(`${x.league}\n${x.name}`);
 
@@ -274,6 +300,8 @@ export async function importSeason(db, doc) {
 
     await insertMany(t, 'past_box_scores', ['game_id', 'person_id', 'team_id', 'position', ...STAT_KEYS],
       parsed.games.flatMap(g => g.lines.map(l => [gameId.get(g.seq), personId.get(l.person.name), tid(l.side === 'home' ? g.home : g.away), l.position, ...STAT_KEYS.map(k => l.stats[k])])));
+    await insertMany(t, 'past_totals', ['season_id', 'person_id', 'league', 'team', 'gp', ...Object.keys(PER_GAME)],
+      parsed.totals.map(x => [id, personId.get(x.person.name), x.league, x.team, x.gp, ...Object.keys(PER_GAME).map(k => x[k])]));
     return { id, ...summary(parsed, m, Boolean(old)) };
   });
 }
@@ -314,23 +342,38 @@ export async function listPastSeasons(db) {
 export async function pastSeason(db, id) {
   const season = await db.get('SELECT * FROM past_seasons WHERE id = ?', id);
   if (!season) throw new UserError('Season not found.', 404);
-  const [teams, people, roster, games, lines] = await Promise.all([
-    db.all('SELECT id, league, name, abbreviation, owner, captains FROM past_teams WHERE season_id = ? ORDER BY id', id),
+  const [teams, people, roster, games, lines, totals] = await Promise.all([
+    db.all('SELECT id, league, name, abbreviation, owner, captains, wins, losses, points_for, points_against FROM past_teams WHERE season_id = ? ORDER BY id', id),
     db.all('SELECT id, name, player_id FROM past_people WHERE season_id = ? ORDER BY lower(name)', id),
     db.all('SELECT r.team_id, r.person_id, r.position FROM past_roster r JOIN past_teams t ON t.id = r.team_id WHERE t.season_id = ?', id),
     db.all(`SELECT id, league, stage, stage_label, week, day, game_number, home_team_id, away_team_id, home_score, away_score, forfeit, overtime, notes
       FROM past_games WHERE season_id = ? ORDER BY seq`, id),
     db.all(`SELECT b.game_id, b.person_id, b.team_id, b.position, ${STAT_KEYS.map(k => `b.${k}`).join(', ')}
       FROM past_box_scores b JOIN past_games g ON g.id = b.game_id WHERE g.season_id = ?`, id),
+    db.all('SELECT person_id, league, team, gp, ppg, rpg, apg, spg, bpg, topg FROM past_totals WHERE season_id = ? ORDER BY id', id),
   ]);
   return {
     season: { ...season, awards: json(season.awards, []), unknowns: json(season.unknowns, []) },
-    teams: teams.map(t => ({ ...t, captains: json(t.captains, []) })), people, roster, games, lines,
+    teams: teams.map(t => ({ ...t, captains: json(t.captains, []) })), people, roster, games, lines, totals,
   };
 }
 
 // A profile's totals in past seasons: one row per season and team.
 export async function playerPast(db, playerId) {
+  // Summary lines, for a league with no games in the file: the averages times the games, so the
+  // page divides them back.
+  const summaries = (await db.all(`SELECT s.id AS season_id, s.name AS season, x.team, x.league, x.gp, x.ppg, x.rpg, x.apg, x.spg, x.bpg, x.topg
+    FROM past_totals x JOIN past_people p ON p.id = x.person_id JOIN past_seasons s ON s.id = x.season_id
+    WHERE p.player_id = ? AND NOT EXISTS (SELECT 1 FROM past_games g WHERE g.season_id = x.season_id AND g.league = x.league)
+    ORDER BY s.start_date NULLS LAST, s.id, x.id`, playerId)).map(x => ({
+    season_id: x.season_id, season: x.season, team: x.team ? `${x.team} (${x.league})` : x.league, league: x.league, gp: x.gp, summary: true,
+    ...Object.fromEntries(STAT_KEYS.map(k => [k, 0])),
+    ...Object.fromEntries(Object.entries(PER_GAME).map(([col, stat]) => [stat, x[col] === null ? null : x[col] * x.gp])),
+  }));
+  return [...await boxScorePast(db, playerId), ...summaries];
+}
+
+function boxScorePast(db, playerId) {
   return db.all(`SELECT s.id AS season_id, s.name AS season, t.name AS team, t.league, COUNT(*)::int AS gp,
       ${STAT_KEYS.map(k => `COALESCE(SUM(b.${k}), 0)::int AS ${k}`).join(', ')}
     FROM past_box_scores b
