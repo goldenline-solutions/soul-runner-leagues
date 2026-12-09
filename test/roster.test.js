@@ -198,3 +198,39 @@ test('/roster in Discord: commissioners only, roles follow the roster, sync repa
   assert.deepEqual(calls, []);
   assert.deepEqual((await roster.freeAgents(db)).map(p => p.tag), ['ann']);
 });
+
+test('autoLink links roster players to the one member with the same name, and leaves doubt alone', async () => {
+  const { db, a, b } = await setup();
+  await db.run('UPDATE teams SET discord_role_id = ? WHERE id = ?', 'role-a', a.id);
+  await api.updateTeam(db, a.id, { roster: { PG: 'Hint of Lime', SG: 'Che', SF: 'Twin', PF: 'Nobody', C: 'Swawnson' } });
+  await api.updateTeam(db, b.id, { roster: { PG: 'Bucket', SG: 'Mr Bucket' } });
+  const id = async tag => (await db.get('SELECT id FROM players WHERE discord_tag = ?', tag)).id;
+  await api.addAlias(db, await id('Swawnson'), { commissioner: true }, { alias: 'Swanson' });
+  // The member "che_99" is already in the free agent pool under their username.
+  await roster.addFreeAgent(db, { member: { id: '2', name: 'che_99' }, by: '999' });
+  const members = [
+    { id: '1', names: ['hintoflime'] },                 // spaces and capitals ignored
+    { id: '2', names: ['CHE', 'che_99'] },              // server nickname; has a profile already
+    { id: '3', names: ['Twin'] }, { id: '4', names: ['twin'] }, // two members, one name
+    { id: '5', names: ['swanson'] },                    // matches an alias
+    { id: '6', names: ['Bucket', 'mrbucket'] },         // one member, two records
+  ];
+
+  const dry = await roster.autoLink(db, members);
+  assert.deepEqual(dry.linked.map(l => l.tag), ['Che', 'Hint of Lime', 'Swawnson']);
+  assert.equal((await db.get('SELECT count(*)::int AS n FROM players WHERE discord_id IS NOT NULL')).n, 1, 'a dry run saves nothing');
+
+  const r = await roster.autoLink(db, members, { apply: true });
+  assert.deepEqual(r.linked.map(l => [l.tag, l.discord_id, l.merged, l.roles.add]), [
+    ['Che', '2', 'che_99', ['role-a']], ['Hint of Lime', '1', null, ['role-a']], ['Swawnson', '5', null, ['role-a']],
+  ]);
+  assert.deepEqual(r.none, ['Nobody']);
+  assert.deepEqual(r.unsure.map(u => u.tag), ['Bucket', 'Mr Bucket', 'Twin']);
+  assert.match(r.unsure[2].why, /2 members/);
+  // The free agent record was folded into the roster record.
+  const che = await db.get("SELECT * FROM players WHERE discord_id = '2'");
+  assert.equal(che.discord_tag, 'Che');
+  assert.equal(che.free_agent, false);
+  assert.equal(await db.get("SELECT 1 AS x FROM players WHERE discord_tag = 'che_99'"), undefined);
+  assert.deepEqual((await roster.autoLink(db, members, { apply: true })).linked, [], 'running it again links nothing new');
+});

@@ -10,6 +10,8 @@ import { playerScouting } from './scouting.js';
 import { accessFor, saveRoles } from './access.js';
 import { discordOAuth } from './discord-oauth.js';
 import * as schedule from './schedule.js';
+import * as past from './pastseason.js';
+import * as draft from './draft.js';
 
 export const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -37,6 +39,8 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
   const discord = discordOAuth(env, fetchImpl);
   // Scheduling (src/schedule.js) is off unless SCHEDULING=1.
   const scheduling = schedule.schedulingOn(env), tz = schedule.leagueTz(env);
+  // The draft (src/draft.js) is off unless DRAFT=1.
+  const drafting = draft.draftOn(env);
 
   // [method, pattern, handler, options]. Handlers receive ctx and return JSON-able data.
   const routes = [
@@ -45,7 +49,7 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
       return api.bootstrap(db, {
         admin: ctx.admin, userId: auth.userId(ctx.cookies), discordLogin: discord.enabled,
         roleTeams: access.teams, roleLogin: discord.roles, adminVia: ctx.adminVia, rolesExpired: access.expired,
-        scheduling: scheduling ? { tz, staffTeams: access.staffTeams } : null,
+        scheduling: scheduling ? { tz, staffTeams: access.staffTeams } : null, drafting,
       });
     }],
     ['GET', /^\/api\/games\/(\d+)$/, ctx => api.gameDetail(db, id(ctx.params[0]))],
@@ -99,6 +103,13 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
     ['PUT', /^\/api\/admin\/allstar$/, ctx => api.saveAllstar(db, ctx.body), { admin: true }],
     ['PUT', /^\/api\/admin\/rules$/, ctx => api.saveRules(db, ctx.body), { admin: true }],
     ['GET', /^\/api\/admin\/export$/, () => api.exportAll(db), { admin: true }],
+    // Past seasons: a finished season from another site, loaded from a season export file.
+    // (Vercel caps a request at 4.5 MB; the desk sends the file without its spacing.)
+    ['GET', /^\/api\/past-seasons\/(\d+)$/, ctx => past.pastSeason(db, id(ctx.params[0]))],
+    ['POST', /^\/api\/admin\/past-seasons\/preview$/, ctx => past.previewImport(db, ctx.body), { admin: true, maxBody: 15e6 }],
+    ['POST', /^\/api\/admin\/past-seasons$/, ctx => past.importSeason(db, ctx.body), { admin: true, maxBody: 15e6 }],
+    ['POST', /^\/api\/admin\/past-seasons\/(\d+)\/relink$/, ctx => past.relinkSeason(db, id(ctx.params[0])), { admin: true }],
+    ['DELETE', /^\/api\/admin\/past-seasons\/(\d+)$/, ctx => past.deletePastSeason(db, id(ctx.params[0])), { admin: true }],
     ['POST', /^\/api\/admin\/ingest$/, ctx => ingestScreenshot(db, ingest, ctx.body), { admin: true, maxBody: 15e6 }],
     ['GET', /^\/api\/screenshots\/(\d+)$/, ctx => readScreenshot(db, id(ctx.params[0]), ctx.admin), { raw: true }],
 
@@ -190,6 +201,20 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
       return { ok: true, scheduled_at: s.scheduled_at };
     }, { admin: true }],
 
+    // The draft: Premier owners pick from free agents who declared and unprotected G-League players.
+    // Reading it also moves it along (starts it at its time, picks for a team whose clock ran out).
+    ['GET', /^\/api\/draft$/, async ctx => draft.state(db, { viewer: await ctx.drafter(), since: ctx.query.get('rev') })],
+    ['POST', /^\/api\/draft\/entry$/, async ctx => draft.setEntry(db, { viewer: await ctx.drafter(), playerId: ctx.body.player_id ? id(ctx.body.player_id) : null, inPool: Boolean(ctx.body.in) })],
+    ['PUT', /^\/api\/draft\/protected\/(\d+)$/, async ctx => draft.setProtected(db, { teamId: id(ctx.params[0]), playerIds: ctx.body.player_ids, viewer: await ctx.drafter() })],
+    ['PUT', /^\/api\/draft\/queue\/(\d+)$/, async ctx => draft.setQueue(db, { teamId: id(ctx.params[0]), playerIds: ctx.body.player_ids, viewer: await ctx.drafter() })],
+    ['POST', /^\/api\/draft\/pick$/, async ctx => draft.pick(db, { playerId: id(ctx.body.player_id), teamId: ctx.body.team_id ? id(ctx.body.team_id) : null, viewer: await ctx.drafter() })],
+    ['POST', /^\/api\/draft\/pass$/, async ctx => draft.pass(db, { teamId: ctx.body.team_id ? id(ctx.body.team_id) : null, viewer: await ctx.drafter() })],
+    // Commissioner: set the draft up and run it.
+    ['POST', /^\/api\/admin\/draft$/, async ctx => { await ctx.drafter(); await draft.createDraft(db, ctx.body); return { ok: true }; }, { admin: true }],
+    ['PUT', /^\/api\/admin\/draft$/, async ctx => { await ctx.drafter(); await draft.updateDraft(db, ctx.body); return { ok: true }; }, { admin: true }],
+    ['DELETE', /^\/api\/admin\/draft$/, async ctx => { await ctx.drafter(); return draft.deleteDraft(db); }, { admin: true }],
+    ['POST', /^\/api\/admin\/draft\/(open|hide|start|pause|resume|addtime|end|undo)$/, async ctx => draft.control(db, ctx.params[0], { viewer: await ctx.drafter() }), { admin: true }],
+
     // Scrim queue. The same src/scrim.js functions the Discord bot calls; the bot's 30 second tick
     // opens the match thread for anything matched from here.
     ['GET', /^\/api\/queue$/, async () => ({ entries: await scrim.listQueue(db) })],
@@ -270,6 +295,14 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
         if (admin) return { commissioner: true, discordId: user?.discord_id ?? null, name: user?.discord_name || 'Commissioner', teams: [] };
         if (!user) throw new UserError('Log in with Discord first.', 401);
         return { commissioner: false, discordId: user.discord_id, name: user.discord_name, teams: (await getAccess()).staffTeams };
+      },
+      // Who is looking at or acting in the draft: anyone (to read), with what they may do.
+      // teams: the teams their Discord roles make them the owner of (src/draft.js adds team_staff).
+      drafter: async () => {
+        if (!drafting) throw new UserError('The draft is not turned on for this site.', 404);
+        const userId = auth.userId(cookies);
+        const user = userId ? await db.get('SELECT discord_id, discord_name FROM users WHERE id = ?', userId) : null;
+        return { commissioner: admin, discordId: user?.discord_id ?? null, name: user?.discord_name || (admin ? 'Commissioner' : ''), teams: user ? (await getAccess()).teams : [] };
       },
       // The Discord account logged in on this browser.
       discordUser: async () => {

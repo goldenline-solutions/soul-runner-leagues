@@ -106,6 +106,8 @@ const SERIES = `SELECT s.id, s.league_id, s.stage, s.label, s.week_id, s.home_te
     l.name AS league, w.number AS week, w.start_date, w.date_label, th.name AS home_team, ta.name AS away_team
   FROM series s JOIN leagues l ON l.id = s.league_id LEFT JOIN weeks w ON w.id = s.week_id
   LEFT JOIN teams th ON th.id = s.home_team_id LEFT JOIN teams ta ON ta.id = s.away_team_id`;
+// A team that withdrew from the season: its matchups are left out of scheduling.
+const ACTIVE = 'NOT COALESCE(th.withdrawn, FALSE) AND NOT COALESCE(ta.withdrawn, FALSE)';
 const STAGES = { qf: 'Quarterfinal', sf: 'Semifinal', final: 'Final' };
 
 export const roundName = s => (s.stage === 'regular'
@@ -387,7 +389,7 @@ export async function teamScheduling(db, teamId, actor, { tz = DEFAULT_TZ, now =
   if (!team) throw new UserError('Team not found.', 404);
   if (!(await canSchedule(db, actor, team.id))) throw new UserError('Only the team\'s owners and captains can see its scheduling page.', 403);
 
-  const all = await db.all(`${SERIES} WHERE (s.home_team_id = ? OR s.away_team_id = ?) AND s.home_team_id IS NOT NULL AND s.away_team_id IS NOT NULL
+  const all = await db.all(`${SERIES} WHERE (s.home_team_id = ? OR s.away_team_id = ?) AND ${ACTIVE} AND s.home_team_id IS NOT NULL AND s.away_team_id IS NOT NULL
     ORDER BY w.start_date NULLS LAST, s.id`, team.id, team.id);
   const requests = await db.all(`${REQUEST} WHERE r.from_team_id = ? OR r.to_team_id = ? ORDER BY r.id DESC LIMIT 200`, team.id, team.id);
   const open = [];
@@ -428,7 +430,7 @@ export const upcomingGames = (db, { now = new Date(), limit = 25 } = {}) => db.a
 export async function openMatchups(db, teamIds, { now = new Date(), tz = DEFAULT_TZ, limit = 25 } = {}) {
   if (!teamIds.length) return [];
   const marks = teamIds.map(() => '?').join(', ');
-  const rows = await db.all(`${SERIES} WHERE (s.home_team_id IN (${marks}) OR s.away_team_id IN (${marks}))
+  const rows = await db.all(`${SERIES} WHERE (s.home_team_id IN (${marks}) OR s.away_team_id IN (${marks})) AND ${ACTIVE}
     AND s.home_team_id IS NOT NULL AND s.away_team_id IS NOT NULL ORDER BY w.start_date NULLS LAST, s.id`, ...teamIds, ...teamIds);
   const today = zoned(now, tz).day;
   const out = [];
@@ -448,20 +450,20 @@ export async function openMatchups(db, teamIds, { now = new Date(), tz = DEFAULT
 // or null when no weekend is coming. send_at: `daysBefore` days before the Friday, at `hour` league time.
 export async function nudgeList(db, { tz = DEFAULT_TZ, now = new Date(), daysBefore = 2, hour = 18 } = {}) {
   const today = zoned(now, tz).day;
-  const rows = await db.all(`${SERIES} WHERE s.stage = 'regular' AND s.scheduled_at IS NULL AND s.home_team_id IS NOT NULL AND s.away_team_id IS NOT NULL
+  const rows = await db.all(`${SERIES} WHERE s.stage = 'regular' AND s.scheduled_at IS NULL AND ${ACTIVE} AND s.home_team_id IS NOT NULL AND s.away_team_id IS NOT NULL
     AND w.start_date >= ? AND w.start_date <= ? ORDER BY w.start_date, s.id`, addDays(today, -2), addDays(today, 7));
   if (!rows.length) return null;
   const weekStart = rows[0].start_date;
   const teams = new Map();
   for (const s of rows.filter(r => r.start_date === weekStart)) {
     if (decided(await seriesWins(db, s.id))) continue;
-    for (const [id, name] of [[s.home_team_id, s.home_team], [s.away_team_id, s.away_team]]) teams.set(id, name);
+    for (const [id, name] of [[s.home_team_id, s.home_team], [s.away_team_id, s.away_team]]) teams.set(id, { name, league: s.league_id });
   }
   const out = [];
-  for (const [teamId, team] of teams) {
+  for (const [teamId, { name: team, league }] of teams) {
     const players = await db.all(`SELECT p.discord_tag AS tag, p.discord_id FROM roster_slots rs JOIN players p ON p.id = rs.player_id
       WHERE rs.team_id = ? AND NOT EXISTS (SELECT 1 FROM player_availability a WHERE a.player_id = p.id) ORDER BY lower(p.discord_tag)`, teamId);
-    if (players.length) out.push({ team_id: teamId, team, players });
+    if (players.length) out.push({ team_id: teamId, team, league_id: league, players });
   }
   out.sort((a, b) => a.team.localeCompare(b.team));
   return { week_start: weekStart, round: roundName(rows[0]), send_at: zonedToUtc(addDays(weekStart, -daysBefore), hour, 0, tz).toISOString(), teams: out };

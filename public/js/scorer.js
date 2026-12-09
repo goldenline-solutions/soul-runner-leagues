@@ -111,7 +111,7 @@ function weeksFor(league) {
 }
 
 function seriesFor() {
-  return store.data.series.filter(s => s.league_id === S.league &&
+  return store.data.allSeries.filter(s => s.league_id === S.league &&
     (S.week === 'playoffs' ? s.stage !== 'regular' : s.week_id === S.week));
 }
 

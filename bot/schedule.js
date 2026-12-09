@@ -27,6 +27,9 @@ const CHANNELS_KEY = 'schedule_channels';
 const REMIND_MINUTES = 30;
 const NUDGE_KEY = 'schedule_nudged_week';
 
+// League ids are fixed by the seed (src/seed.js); 'affiliate' is the G-League.
+const LEAGUE_CHOICES = [{ name: 'Premier League', value: 'premier' }, { name: 'G-League', value: 'affiliate' }];
+
 const sub = (name, description, options = []) => ({ type: 1, name, description, options });
 const MATCHUP = { type: 3, name: 'matchup', description: 'The matchup', required: true, autocomplete: true };
 const TIME = { type: 3, name: 'time', description: 'Pick a suggested time, or type one: "sat 8pm", "12/6 9:30pm" (league time)', required: true, autocomplete: true };
@@ -44,6 +47,7 @@ export const commands = [{
     sub('setup', 'Commissioners: choose the channels for requests and game day posts', [
       { type: 7, name: 'requests', description: 'Channel for game time requests', channel_types: [0, 5] },
       { type: 7, name: 'gameday', description: 'Channel for game day previews and reminders', channel_types: [0, 5] },
+      { type: 3, name: 'league', description: 'Set these channels for one league only (leave out for both)', choices: LEAGUE_CHOICES },
     ]),
     sub('preview', 'Commissioners: post the game day previews now (for testing)'),
     sub('nudge', 'Commissioners: remind players who have not filled in their availability, now'),
@@ -88,12 +92,17 @@ function mustBeCommissioner(actor) {
 
 // ---------- channels ----------
 
-// { requests, gameday }: from .env, or what /schedule setup saved. Game day posts fall back to the requests channel.
-export async function channels(ctx) {
+// { requests, gameday } for a league: the league's own channels (/schedule setup with league:),
+// else the general ones from .env or /schedule setup. Game day posts fall back to the requests channel.
+export async function channels(ctx, leagueId = null) {
   const row = await ctx.db.get('SELECT value FROM settings WHERE key = ?', CHANNELS_KEY);
   const saved = row ? JSON.parse(row.value) : {};
-  const requests = ctx.scheduleChannelId || saved.requests || '';
-  return { requests, gameday: ctx.gameDayChannelId || saved.gameday || requests };
+  const own = (leagueId && saved.leagues?.[leagueId]) || {};
+  const general = ctx.scheduleChannelId || saved.requests || '';
+  return {
+    requests: own.requests || general,
+    gameday: own.gameday || ctx.gameDayChannelId || saved.gameday || own.requests || general,
+  };
 }
 
 // ---------- the request card ----------
@@ -194,7 +203,7 @@ const seriesOption = i => {
 const ACTIONS = {
   'schedule request': async (i, ctx, actor) => {
     const r = await schedule.createRequest(ctx.db, { seriesId: seriesOption(i), at: readTime(i, ctx), message: i.options.getString('message') ?? '', actor, source: 'discord' });
-    const { requests } = await channels(ctx);
+    const { requests } = await channels(ctx, r.league_id);
     await quiet(i, `Asked **${escapeMd(r.to_team)}** for ${stamp(r.proposed_at)}. ${requests ? `The request is in <#${requests}>.` : 'No scheduling channel is set yet (a commissioner runs `/schedule setup`), so they will see it on the website.'}`);
   },
   'schedule times': async (i, ctx) => {
@@ -236,13 +245,22 @@ const ACTIONS = {
     const row = await ctx.db.get('SELECT value FROM settings WHERE key = ?', CHANNELS_KEY);
     const saved = row ? JSON.parse(row.value) : {};
     const requests = i.options.getChannel('requests'), gameDay = i.options.getChannel('gameday');
-    if (requests) saved.requests = requests.id;
-    if (gameDay) saved.gameday = gameDay.id;
+    const league = LEAGUE_CHOICES.find(l => l.value === i.options.getString('league'));
+    // With league: the channels are that league's own. Without: the general ones, for every league that has none of its own.
+    const target = league ? ((saved.leagues ??= {})[league.value] ??= {}) : saved;
+    if (requests) target.requests = requests.id;
+    if (gameDay) target.gameday = gameDay.id;
     if (requests || gameDay) {
       await ctx.db.run(`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, CHANNELS_KEY, JSON.stringify(saved));
     }
-    const now = await channels(ctx);
-    await quiet(i, `Game time requests: ${now.requests ? `<#${now.requests}>` : 'not set'}\nGame day previews and reminders: ${now.gameday ? `<#${now.gameday}>` : 'not set'}`
+    const show = id => (id ? `<#${id}>` : 'not set');
+    const lines = [];
+    for (const l of LEAGUE_CHOICES) {
+      const c = await channels(ctx, l.value);
+      lines.push(`**${l.name}** · requests: ${show(c.requests)} · game day previews and reminders: ${show(c.gameday)}`);
+    }
+    await quiet(i, lines.join('\n')
+      + '\nTo give a league its own channels, run this command with `league:`. Without it, the channels are for both leagues.'
       + `\nLeague time zone: ${tzOf(ctx)} · previews post at ${ctx.gameDayHour ?? 10}:00.`
       + '\nThe bot needs View Channel, Send Messages and Embed Links in both.');
   },
@@ -345,10 +363,10 @@ async function staffMentions(ctx, teamId) {
 // Posts new requests and brings the cards of answered ones up to date.
 export async function announceRequests(client, ctx) {
   const { db } = ctx;
-  const { requests: channelId } = await channels(ctx);
   for (const r of await schedule.requestsToAnnounce(db)) {
     try {
       if (r.status === 'pending' && !r.discord_message_id) {
+        const { requests: channelId } = await channels(ctx, r.league_id);
         if (!channelId) continue; // no channel yet: it waits (the site still shows it)
         const channel = await client.channels.fetch(channelId);
         const message = await channel.send(requestPayload(r, { ...(await staffMentions(ctx, r.to_team_id)), counts: await countsFor(ctx, r), siteUrl: ctx.siteUrl }));
@@ -378,38 +396,46 @@ export async function announceRequests(client, ctx) {
 }
 
 // Game day previews. force (the /schedule preview command): every matchup in the next 30 hours,
-// whatever the hour and whether or not it was posted before. Returns how many were posted, or
-// null when there is no channel.
+// whatever the hour and whether or not it was posted before. Each league's previews go to its
+// own game day channel. Returns how many were posted, or null when no league has a channel.
 export async function postPreviews(client, ctx, { force = false, now = new Date() } = {}) {
   const { db } = ctx;
-  const { gameday: channelId } = await channels(ctx);
-  if (!channelId) return null;
+  const general = (await channels(ctx)).gameday;
+  if (!general && !(await Promise.all(LEAGUE_CHOICES.map(l => channels(ctx, l.value)))).some(c => c.gameday)) return null;
   const due = force
     ? await db.all(`SELECT id, scheduled_at FROM series WHERE scheduled_at > ?::timestamptz AND scheduled_at < ?::timestamptz
         AND home_team_id IS NOT NULL AND away_team_id IS NOT NULL ORDER BY scheduled_at, id`,
     new Date(now.getTime() - 3600e3).toISOString(), new Date(now.getTime() + 30 * 3600e3).toISOString())
     : await gameday.previewsDue(db, { tz: tzOf(ctx), hour: ctx.gameDayHour ?? 10, now });
   if (!due.length) return 0;
-  const embeds = [];
+  const byChannel = new Map();
   for (const s of due) {
+    const { league_id: leagueId } = await db.get('SELECT league_id FROM series WHERE id = ?', s.id);
+    const channelId = (await channels(ctx, leagueId)).gameday;
+    if (!channelId) continue; // this league has no channel yet: it waits
     await gameday.markPreviewPosted(db, s.id, s.scheduled_at); // first: a preview that cannot be posted is not retried forever
-    embeds.push(gameday.previewEmbed(await gameday.gamePreview(db, ctx.ingest, s.id, ctx.fetchImpl ?? fetch), { siteUrl: ctx.siteUrl }));
+    if (!byChannel.has(channelId)) byChannel.set(channelId, []);
+    byChannel.get(channelId).push(gameday.previewEmbed(await gameday.gamePreview(db, ctx.ingest, s.id, ctx.fetchImpl ?? fetch), { siteUrl: ctx.siteUrl }));
   }
-  const channel = await client.channels.fetch(channelId);
-  for (let k = 0; k < embeds.length; k += 10) {
-    await channel.send({
-      content: k ? '' : `🏀 **Game day.** ${embeds.length === 1 ? 'One matchup' : `${embeds.length} matchups`} on the schedule.`,
-      embeds: embeds.slice(k, k + 10), allowedMentions: { parse: [] },
-    });
+  let posted = 0;
+  for (const [channelId, embeds] of byChannel) {
+    const channel = await client.channels.fetch(channelId);
+    for (let k = 0; k < embeds.length; k += 10) {
+      await channel.send({
+        content: k ? '' : `🏀 **Game day.** ${embeds.length === 1 ? 'One matchup' : `${embeds.length} matchups`} on the schedule.`,
+        embeds: embeds.slice(k, k + 10), allowedMentions: { parse: [] },
+      });
+    }
+    posted += embeds.length;
   }
-  return embeds.length;
+  return posted;
 }
 
 // A ping for both teams shortly before tip-off.
 export async function postReminders(client, ctx, now = new Date()) {
-  const { gameday: channelId } = await channels(ctx);
-  if (!channelId) return;
   for (const s of await gameday.remindersDue(ctx.db, { minutes: REMIND_MINUTES, now })) {
+    const { gameday: channelId } = await channels(ctx, s.league_id);
+    if (!channelId) continue;
     await gameday.markReminded(ctx.db, s.id, s.scheduled_at);
     const roles = [s.home_role, s.away_role].filter(Boolean);
     const channel = await client.channels.fetch(channelId);
@@ -445,10 +471,12 @@ export function nudgeMessages(list, { siteUrl = '' } = {}) {
 
 // Reminds players with no availability, once per weekend, a couple of days before it
 // (NUDGE_DAYS_BEFORE, NUDGE_HOUR). force (the /schedule nudge command): now, even if already sent.
+// Each league's teams are reminded in that league's requests channel.
 // Returns how many players were reminded, or null when there is no channel.
 export async function postNudge(client, ctx, { force = false, now = new Date() } = {}) {
-  const { requests: channelId } = await channels(ctx);
-  if (!channelId) return null;
+  const where = new Map();
+  for (const id of [null, ...LEAGUE_CHOICES.map(l => l.value)]) where.set(id, (await channels(ctx, id)).requests);
+  if (![...where.values()].some(Boolean)) return null;
   const list = await schedule.nudgeList(ctx.db, { tz: tzOf(ctx), now, daysBefore: ctx.nudgeDaysBefore ?? 2, hour: ctx.nudgeHour ?? 18 });
   if (!list) return 0;
   if (!force) {
@@ -457,10 +485,20 @@ export async function postNudge(client, ctx, { force = false, now = new Date() }
     if (sent && JSON.parse(sent.value) === list.week_start) return 0;
   }
   await ctx.db.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value', NUDGE_KEY, JSON.stringify(list.week_start));
-  if (!list.teams.length) return 0;
-  const channel = await client.channels.fetch(channelId);
-  for (const message of nudgeMessages(list, { siteUrl: ctx.siteUrl })) await channel.send(message);
-  return list.teams.reduce((n, t) => n + t.players.length, 0);
+  const byChannel = new Map();
+  for (const t of list.teams) {
+    const channelId = where.get(t.league_id) ?? where.get(null);
+    if (!channelId) continue;
+    if (!byChannel.has(channelId)) byChannel.set(channelId, []);
+    byChannel.get(channelId).push(t);
+  }
+  let reminded = 0;
+  for (const [channelId, teams] of byChannel) {
+    const channel = await client.channels.fetch(channelId);
+    for (const message of nudgeMessages({ ...list, teams }, { siteUrl: ctx.siteUrl })) await channel.send(message);
+    reminded += teams.reduce((n, t) => n + t.players.length, 0);
+  }
+  return reminded;
 }
 
 async function tick(client, ctx) {
@@ -468,12 +506,13 @@ async function tick(client, ctx) {
   await announceRequests(client, ctx);
   await postPreviews(client, ctx);
   await postReminders(client, ctx);
-  await postNudge(client, ctx);
+  // The weekly nudge goes out by itself only with SCHEDULE_NUDGES=1; /schedule nudge always works.
+  if (ctx.autoNudge) await postNudge(client, ctx);
 }
 
 export function start(client, ctx) {
-  channels(ctx).then(c => {
-    if (!c.requests) console.warn('No scheduling channel is set: requests work on the site, but nothing is posted in Discord. Run /schedule setup, or set SCHEDULE_CHANNEL_ID.');
+  Promise.all([null, ...LEAGUE_CHOICES.map(l => l.value)].map(id => channels(ctx, id))).then(all => {
+    if (!all.some(c => c.requests)) console.warn('No scheduling channel is set: requests work on the site, but nothing is posted in Discord. Run /schedule setup, or set SCHEDULE_CHANNEL_ID.');
   }).catch(() => {});
   sync(client, ctx);
   setInterval(() => sync(client, ctx), TICK_MS);

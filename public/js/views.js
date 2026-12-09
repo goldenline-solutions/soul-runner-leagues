@@ -189,7 +189,7 @@ function standingsTable(l) {
   return wrap(`<table class="data-table standings">
     <thead><tr><th>#</th><th>Team</th><th class="num"><abbr title="Matchups won">W</abbr></th><th class="num"><abbr title="Matchups lost">L</abbr></th><th class="num"><abbr title="Matchup win percentage">PCT</abbr></th><th class="num"><abbr title="Games won and lost">GAMES</abbr></th><th class="num"><abbr title="Point differential">DIFF</abbr></th></tr></thead>
     <tbody>${standings(l.id).map((r, i) => `<tr class="${playoffs && i === 7 ? 'playoff-line' : ''}">
-      <td class="rank${playoffs && i < 8 ? ' seed' : ''}">${i + 1}</td><td><a href="#team/${r.team.id}">${esc(r.team.name)}</a></td>
+      <td class="rank${playoffs && i < 8 ? ' seed' : ''}">${i + 1}</td><td><a href="#team/${r.team.id}">${esc(r.team.name)}</a>${r.team.withdrawn ? ' <span class="badge">WITHDRAWN</span>' : ''}</td>
       <td class="num">${r.sw}</td><td class="num">${r.sl}</td><td class="num">${winPct(r)}</td>
       <td class="num">${r.w}–${r.l}</td><td class="num">${signed(r.diff)}</td></tr>`).join('')}</tbody>
   </table>`) + (playoffs ? '<p class="muted">Dashed line: the top eight teams qualify for the playoffs.</p>' : '');
@@ -199,7 +199,7 @@ function standingsTable(l) {
 // The team and weekend counts come from the data, so they stay right if the season changes.
 const LEAGUE_ABOUT = {
   premier: (teams, weekends) => `The Premier League is the top division of the Soul Runner NBA 2K27 PC Leagues. ${teams} national teams play each other twice over ${weekends} weekends, and every matchup is a best-of-three series. The top eight teams in the standings reach the playoffs and play for the championship.`,
-  affiliate: (teams, weekends) => `The G-League is Soul Runner's second league, with its own season, standings and stats. ${teams} city teams play each other four times over ${weekends} weekends, one best-of-three matchup per weekend. A player can be on a G-League team and a Premier team at the same time.`,
+  affiliate: (teams, weekends) => `The G-League is Soul Runner's second league, with its own season, standings and stats. ${teams} teams, most of them partnered with a Premier team, play each other four times over ${weekends} weekends, one best-of-three matchup per weekend. A player can be on a G-League team and a Premier team at the same time.`,
 };
 
 export function league(id) {
@@ -340,7 +340,7 @@ export function team(id) {
       ${d.me.admin ? `<button type="button" class="btn-ghost btn-small banner-edit" data-edit-team="${t.id}">${logo ? 'Change logo' : 'Add logo'}</button>` : ''}
       <div class="page-head team-hero-head">
         <div><a class="eyebrow" href="#${leagueRoute(t.league_id, 'home')}">${esc(league.name.toUpperCase())}</a>
-        <h2>${esc(t.name)}</h2></div>
+        <h2>${esc(t.name)}</h2>${t.withdrawn ? '<p><span class="badge">WITHDRAWN</span> <span class="muted">This team stepped down during the season. Its results stay on the record.</span></p>' : ''}</div>
         <a class="promo-link ghost" href="#${leagueRoute(t.league_id, 'teams')}">All ${esc(leagueShort(league))} teams</a>
       </div>
     </header>
@@ -730,7 +730,7 @@ const pctCell = x => (x === null ? '—' : `${(x * 100).toFixed(1)}%`);
 
 // #player/ID, or #player/ID?league=gleague for someone who has played in both leagues.
 player.after = async (el, id, query) => {
-  const { player: p, games: every, aliases } = await api(`/api/players/${id}`);
+  const { player: p, games: every, aliases, past = [] } = await api(`/api/players/${id}`);
   const d = store.data, { me } = d;
   const pid = Number(id);
   const canEdit = me.admin || me.player_id === pid;
@@ -832,6 +832,11 @@ player.after = async (el, id, query) => {
           <td><span class="wl ${g.won ? 'w' : 'l'}">${g.won ? 'W' : 'L'}</span> ${g.mine}–${g.theirs}</td><td>${teamLink(g.opp)}</td>
           <td class="num">${g.pts}</td><td class="num">${g.reb}</td><td class="num">${g.ast}</td><td class="num">${g.stl}</td><td class="num">${g.blk}</td>
           <td class="num">${g.tov}</td><td class="num">${g.pf}</td><td class="num">${g.fgm}/${g.fga}</td><td class="num">${g.tpm}/${g.tpa}</td><td class="num">${g.ftm}/${g.fta}</td></tr>`).join('')}</tbody></table>`)}`}
+    ${past.length ? wrap(`<table class="data-table"><caption>Past seasons (per game)</caption>
+      <thead><tr><th>Season</th><th>Team</th>${['GP', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', 'FG%', '3P%', 'FT%'].map(h => `<th class="num">${h}</th>`).join('')}</tr></thead>
+      <tbody>${past.map(r => `<tr><td><a href="#history/${r.season_id}">${esc(r.season)}</a></td><td>${esc(r.team)}</td><td class="num">${r.gp}</td>
+        ${['pts', 'reb', 'ast', 'stl', 'blk', 'tov'].map(k => `<td class="num">${(r[k] / r.gp).toFixed(1)}</td>`).join('')}
+        <td class="num">${ratio(r.fgm, r.fga)}</td><td class="num">${ratio(r.tpm, r.tpa)}</td><td class="num">${ratio(r.ftm, r.fta)}</td></tr>`).join('')}</tbody></table>`) : ''}
     ${aliases.length || canEdit ? `<section class="alias-box" aria-label="Aliases">
       <p class="muted">Also known as: ${aliases.length ? aliases.map(a => `<strong>${esc(a.alias)}</strong>${canEdit
     ? ` <button class="link-btn" data-alias-remove="${a.id}" aria-label="Remove alias ${esc(a.alias)}">remove</button>` : ''}`).join(' · ') : 'no other names yet'}</p>

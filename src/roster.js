@@ -451,6 +451,64 @@ export async function link(db, { member, playerId }) {
   });
 }
 
+// Links roster players who have no Discord account to the server member with the same name.
+// members: [{ id, names: [server nickname, display name, username] }] (no bots).
+// Names are compared without capitals, spaces or symbols ("Hint of Lime" = "hintoflime"), against
+// the record's name, Steam name and aliases. A link is made only when exactly one member has the
+// name and that member matches exactly one record; anything else is left for /roster link.
+// A member who already has a profile (their Discord username, from the free agent pool) has it
+// folded into the roster record, as approving a profile claim does.
+// apply: false only reports. Returns { linked: [{ tag, discord_id, merged, roles }], unsure: [{ tag, why }], none: [tag] }.
+const plainName = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+
+export async function autoLink(db, members, { apply = false } = {}) {
+  return db.tx(async t => {
+    await t.get(LOCK);
+    const byName = new Map();
+    for (const m of members) {
+      for (const n of new Set(m.names.map(plainName).filter(x => x.length >= 2))) {
+        if (!byName.has(n)) byName.set(n, new Set());
+        byName.get(n).add(String(m.id));
+      }
+    }
+    const records = await t.all(`SELECT p.* FROM players p WHERE p.discord_id IS NULL
+      AND EXISTS (SELECT 1 FROM roster_slots rs WHERE rs.player_id = p.id) ORDER BY lower(p.discord_tag)`);
+    const aliases = new Map();
+    for (const a of await t.all('SELECT player_id, alias FROM player_aliases')) aliases.set(a.player_id, [...(aliases.get(a.player_id) ?? []), a.alias]);
+    const unsure = [], none = [], found = [];
+    for (const p of records) {
+      const ids = new Set([p.discord_tag, p.steam_tag, ...(aliases.get(p.id) ?? [])].flatMap(n => [...(byName.get(plainName(n)) ?? [])]));
+      if (!ids.size) none.push(p.discord_tag);
+      else if (ids.size > 1) unsure.push({ tag: p.discord_tag, why: `${ids.size} members have that name` });
+      else found.push({ player: p, memberId: [...ids][0] });
+    }
+    const linked = [];
+    for (const f of found) {
+      const same = found.filter(x => x.memberId === f.memberId);
+      if (same.length > 1) {
+        unsure.push({ tag: f.player.discord_tag, why: `one member matches ${same.map(x => x.player.discord_tag).join(' and ')}` });
+        continue;
+      }
+      const own = await t.get('SELECT * FROM players WHERE discord_id = ?', f.memberId);
+      if (own) {
+        const clash = await mergeable(t, own, f.player).then(() => '', err => { if (err instanceof UserError) return err.message; throw err; });
+        if (clash) { unsure.push({ tag: f.player.discord_tag, why: clash }); continue; }
+      }
+      if (apply) {
+        if (own) await mergePlayers(t, own, f.player);
+        await t.run('UPDATE players SET discord_id = ? WHERE id = ?', f.memberId, f.player.id);
+      }
+      const spots = await spotsOf(t, f.player.id);
+      linked.push({
+        player_id: f.player.id, tag: f.player.discord_tag, discord_id: f.memberId, merged: own?.discord_tag ?? null,
+        roles: { add: roleIds(...spots.map(s => s.discord_role_id)), remove: [], freeAgent: false },
+      });
+    }
+    unsure.sort((a, b) => a.tag.localeCompare(b.tag));
+    return { linked, unsure, none };
+  });
+}
+
 // The Discord role members of a team get. Pass null to clear it.
 export async function setTeamRole(db, teamId, roleId) {
   const team = await getTeam(db, teamId);

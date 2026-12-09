@@ -1,6 +1,7 @@
 // Commissioner's Desk: registrations inbox, news, All-Star, playoff seeding, backup.
 import { store, esc, api, $, teamsIn, standings, seriesGames, setMsg, formData, load } from './core.js';
 import { rosterNote } from './scorer.js';
+import { draftDesk } from './draft.js';
 
 const LABELS = {
   discordTag: 'Discord', steamTag: 'Steam', positions: 'Position(s)', recWinPercent: 'Rec Win %', fgShootingPercent: 'FG %',
@@ -9,6 +10,8 @@ const LABELS = {
 const KIND_LABELS = { player: 'FREE AGENT', owner: 'OWNER', sponsor: 'SPONSOR' };
 const SEEDS = { 1: [1, 8], 2: [4, 5], 3: [2, 7], 4: [3, 6] };
 let filter = 'new';
+let pastDoc = null;   // the season file chosen on this page, waiting for "Import"
+let pastNote = '';    // what the last import did, shown once after the page redraws
 
 export function desk() {
   const a = store.data.allstar || {};
@@ -71,6 +74,19 @@ export function desk() {
       </form>
     </section>
 
+    <section class="registration-section"><h3>Past seasons</h3>
+      <p class="muted">Load a finished season from another site. The file has to be a season export (the format and the prompt to make one are in the <code>season-import</code> folder). The season gets its own <a href="#history">Past Seasons</a> page and does not change the current teams, schedule or stats. Choosing a file only checks it; nothing is saved until you press Import.</p>
+      <div class="reg-list">${(store.data.past_seasons || []).map(s => `<div class="reg-card"><a href="#history/${s.id}"><strong>${esc(s.name)}</strong></a>
+        <span class="muted small"> · ${s.games} games · ${s.players} players, ${s.unlinked} without a profile here</span>
+        <button class="btn-ghost btn-small" data-past-relink="${s.id}">Match players again</button>
+        <button class="btn-danger btn-small" data-past-delete="${s.id}" data-name="${esc(s.name)}">Delete</button></div>`).join('')}</div>
+      <p><label class="promo-link btn-small file-btn">Choose season file<input type="file" id="pastFile" accept="application/json,.json"></label></p>
+      <div id="pastReport"></div>
+      <p class="msg ${pastNote ? 'ok' : ''}" id="pastMsg" role="status">${esc(pastNote)}</p>
+    </section>
+
+    ${store.data.me.draft ? '<section class="registration-section" id="draftDesk"><h3>Draft</h3><p class="muted">Loading…</p></section>' : ''}
+
     <section class="registration-section"><h3>Backup</h3>
       <p>Download every table as one JSON file. Keep a copy somewhere safe each week.</p>
       <a class="promo-link" href="/api/admin/export" download="soul-runner-backup.json">Download data backup</a>
@@ -93,7 +109,10 @@ function playoffRows() {
 }
 
 desk.after = async el => {
+  pastNote = '';
+  draftDesk($('#draftDesk', el));
   el.addEventListener('change', e => {
+    if (e.target.id === 'pastFile') { checkPastFile(el, e.target.files[0]); return; }
     if (e.target.dataset.regFilter === undefined) return;
     filter = e.target.value;
     loadRegistrations(el);
@@ -122,6 +141,7 @@ desk.after = async el => {
       await store.refresh();
       return;
     }
+    if (t.closest('[data-past-import], [data-past-relink], [data-past-delete]')) { pastAction(el, t); return; }
     if (t.closest('[data-fill-qf]')) fillQuarterfinals(el);
     if (t.closest('[data-fill-rosters]')) {
       try {
@@ -202,3 +222,80 @@ async function fillQuarterfinals(el) {
   }
 }
 
+
+// ---------- past seasons ----------
+
+const namesList = (label, names) => (names.length ? `<details><summary>${label} (${names.length})</summary><p class="muted small">${names.map(esc).join(' · ')}</p></details>` : '');
+
+// What the server found in a season file: counts, problems, and which names match a profile.
+function pastReport(r) {
+  const c = r.counts;
+  const total = r.linked.length + r.unlinked.length + r.ambiguous.length;
+  return `<article class="reg-card past-report">
+    <strong>${esc(r.season || 'Season with no name')}</strong>
+    <span class="muted small"> · ${c.leagues} league${c.leagues === 1 ? '' : 's'} · ${c.teams} teams · ${c.players} players · ${c.games} games · ${c.lines} box score lines</span>
+    ${r.errors.length ? `<p class="msg error">This file cannot be imported yet. Fix these in the file, or ask for a new export:</p><ul>${r.errors.map(e => `<li>${esc(e)}</li>`).join('')}</ul>` : ''}
+    ${r.replaces ? '<p class="msg">A season with this name is already here. Importing replaces it.</p>' : ''}
+    <p>${r.linked.length} of ${total} names match a player profile on this site. The rest are shown as plain names, and can be matched later.</p>
+    ${namesList('Matched', r.linked.map(l => l.name === l.tag ? l.name : `${l.name} → ${l.tag}`))}
+    ${namesList('No profile here', r.unlinked)}
+    ${namesList('Could be more than one profile', r.ambiguous.map(a => `${a.name} (${a.tags.join(' or ')})`))}
+    ${namesList('Different names that match the same profile', r.shared.map(s => `${s.names.join(' and ')} → ${s.tag}`))}
+    ${r.warnings.length ? `<details><summary>Numbers worth a look (${r.warnings.length})</summary><ul>${r.warnings.map(w => `<li>${esc(w)}</li>`).join('')}</ul></details>` : ''}
+    ${r.unknowns.length ? `<details><summary>Notes written in the file (${r.unknowns.length})</summary><ul>${r.unknowns.map(u => `<li>${esc(u)}</li>`).join('')}</ul></details>` : ''}
+    ${r.ok ? '<p><button data-past-import>Import this season</button></p>' : ''}
+  </article>`;
+}
+
+async function checkPastFile(el, file) {
+  const msg = $('#pastMsg', el), box = $('#pastReport', el);
+  pastDoc = null;
+  box.innerHTML = '';
+  if (!file) return;
+  try {
+    setMsg(msg, 'Checking the file…');
+    let doc;
+    try {
+      doc = JSON.parse(await file.text());
+    } catch {
+      throw new Error('That file is not valid JSON. It may have been cut short; ask for the export again as a downloaded file.');
+    }
+    const report = await api('/api/admin/past-seasons/preview', { method: 'POST', body: doc });
+    pastDoc = doc;
+    box.innerHTML = pastReport(report);
+    setMsg(msg, report.ok ? 'File checked. Nothing is saved yet.' : '', '');
+  } catch (err) {
+    setMsg(msg, err.message, 'error');
+  }
+}
+
+async function pastAction(el, t) {
+  const msg = $('#pastMsg', el);
+  try {
+    if (t.closest('[data-past-import]')) {
+      if (!pastDoc) return;
+      t.closest('button').disabled = true;
+      setMsg(msg, 'Importing…');
+      const r = await api('/api/admin/past-seasons', { method: 'POST', body: pastDoc });
+      pastDoc = null;
+      pastNote = `${r.season} imported: ${r.counts.games} games, ${r.counts.lines} box score lines, ${r.linked.length} names matched to profiles.`;
+      await store.refresh();
+      return;
+    }
+    const relink = t.closest('[data-past-relink]');
+    if (relink) {
+      const r = await api(`/api/admin/past-seasons/${relink.dataset.pastRelink}/relink`, { method: 'POST' });
+      pastNote = r.linked.length ? `Matched ${r.linked.length} more: ${r.linked.map(l => l.name).join(', ')}.` : 'No new matches. Add the old name as an alias on the player\'s profile, then try again.';
+      await store.refresh();
+      return;
+    }
+    const del = t.closest('[data-past-delete]');
+    if (del && confirm(`Delete the past season "${del.dataset.name}"? Its games and stats are removed from this site. The current season is not affected.`)) {
+      await api(`/api/admin/past-seasons/${del.dataset.pastDelete}`, { method: 'DELETE' });
+      pastNote = 'Past season deleted.';
+      await store.refresh();
+    }
+  } catch (err) {
+    setMsg(msg, err.message, 'error');
+  }
+}

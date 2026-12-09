@@ -1,0 +1,109 @@
+{
+  "format": "soul-runner-season-export",
+  "version": 1,
+  "exported_at": "2026-12-07T18:30:00Z",
+  "source": {
+    "site_name": "Example League Site",
+    "notes": "Made-up sample to show the shape. Two players per team to keep it short; a real game has five or more per side."
+  },
+  "season": {
+    "name": "Season 1",
+    "video_game": "NBA 2K26",
+    "start_date": "2026-03-06",
+    "end_date": "2026-06-14",
+    "games_per_matchup": 3
+  },
+  "leagues": [
+    {
+      "name": "Premier League",
+      "teams": [
+        {
+          "name": "Example Hawks",
+          "abbreviation": "HWK",
+          "owner": "SampleOwnerA",
+          "captains": ["SamplePlayer1"],
+          "logo_url": null,
+          "roster": [
+            { "player": "SamplePlayer1", "position": "PG" },
+            { "player": "SamplePlayer2", "position": "C" }
+          ],
+          "final_record": { "wins": 1, "losses": 0, "counts": "games" }
+        },
+        {
+          "name": "Example Bulls",
+          "abbreviation": null,
+          "owner": null,
+          "captains": [],
+          "logo_url": null,
+          "roster": [
+            { "player": "SamplePlayer3", "position": "SG" },
+            { "player": "SamplePlayer4", "position": null }
+          ],
+          "final_record": { "wins": 0, "losses": 1, "counts": "games" }
+        }
+      ]
+    }
+  ],
+  "players": [
+    { "name": "SamplePlayer1", "discord_tag": "sampleplayer1", "discord_id": null, "gamertag": "SP1_Gaming", "other_names": ["Sample Player 1"] },
+    { "name": "SamplePlayer2", "discord_tag": null, "discord_id": null, "gamertag": null, "other_names": [] },
+    { "name": "SamplePlayer3", "discord_tag": null, "discord_id": null, "gamertag": null, "other_names": [] },
+    { "name": "SamplePlayer4", "discord_tag": null, "discord_id": null, "gamertag": null, "other_names": [] }
+  ],
+  "games": [
+    {
+      "source_id": "game-0001",
+      "league": "Premier League",
+      "stage": "regular",
+      "stage_label": null,
+      "week": 1,
+      "date": "2026-03-06",
+      "game_number": 1,
+      "home_team": "Example Hawks",
+      "away_team": "Example Bulls",
+      "home_score": 42,
+      "away_score": 37,
+      "forfeit": null,
+      "overtime": false,
+      "box_score": [
+        { "player": "SamplePlayer1", "side": "home", "position": "PG",
+          "stats": { "pts": 24, "reb": 3, "ast": 9, "stl": 2, "blk": 0, "tov": 3, "pf": 1, "fgm": 9, "fga": 16, "tpm": 4, "tpa": 8, "ftm": 2, "fta": 2 } },
+        { "player": "SamplePlayer2", "side": "home", "position": "C",
+          "stats": { "pts": 18, "reb": 12, "ast": 2, "stl": 0, "blk": 3, "tov": 1, "pf": 4, "fgm": 8, "fga": 11, "tpm": 0, "tpa": 0, "ftm": 2, "fta": 5 } },
+        { "player": "SamplePlayer3", "side": "away", "position": "SG",
+          "stats": { "pts": 22, "reb": 4, "ast": 5, "stl": 1, "blk": 0, "tov": 2, "pf": 2, "fgm": 8, "fga": 19, "tpm": 3, "tpa": 9, "ftm": 3, "fta": 4 } },
+        { "player": "SamplePlayer4", "side": "away", "position": null,
+          "stats": { "pts": 15, "reb": 8, "ast": 1, "stl": null, "blk": null, "tov": null, "pf": null, "fgm": 6, "fga": 10, "tpm": 1, "tpa": 3, "ftm": 2, "fta": 2 } }
+      ],
+      "notes": null
+    },
+    {
+      "source_id": "game-0002",
+      "league": "Premier League",
+      "stage": "regular",
+      "stage_label": null,
+      "week": 1,
+      "date": "2026-03-06",
+      "game_number": 2,
+      "home_team": "Example Hawks",
+      "away_team": "Example Bulls",
+      "home_score": 0,
+      "away_score": 0,
+      "forfeit": "away",
+      "overtime": null,
+      "box_score": [],
+      "notes": "Bulls did not field five players."
+    }
+  ],
+  "awards": [
+    { "award": "MVP", "league": "Premier League", "winner": "SamplePlayer1", "winner_type": "player" }
+  ],
+  "season_totals": [
+    { "player": "SamplePlayer1", "league": "Premier League", "team": "Example Hawks", "games_played": 1,
+      "totals": { "pts": 24, "reb": 3, "ast": 9, "stl": 2, "blk": 0, "tov": 3, "pf": 1, "fgm": 9, "fga": 16, "tpm": 4, "tpa": 8, "ftm": 2, "fta": 2 } }
+  ],
+  "unknowns": [
+    "SamplePlayer4 has no steals, blocks, turnovers or fouls recorded for game-0001, so those are null.",
+    "The standings count game-0002 as a forfeit win for Example Hawks, but final_record above only shows 1 win."
+  ]
+}

@@ -2,6 +2,8 @@ import { ROSTER_SLOTS } from './seed.js';
 import { otherTeamInLeague, lockRosters, recordSiteSave, setStaff, teamStaff, siteRelease } from './roster.js';
 import { STAT_KEYS, UserError, saveGame, deleteGame, playerIdForTag, fillRosters } from './league.js';
 import { schedulingTeams } from './schedule.js';
+import { listPastSeasons, playerPast } from './pastseason.js';
+import { summary as draftSummary } from './draft.js';
 
 const sumCols = STAT_KEYS.map(k => `SUM(b.${k})::int AS ${k}`).join(', ');
 
@@ -40,7 +42,8 @@ async function getSetting(db, key) {
 // `userId` is the users.id of the Discord account logged in on this browser, if any.
 // roleTeams: teams this person manages through their Discord roles. adminVia: 'password', 'discord' or null.
 // scheduling: { tz, staffTeams } when the scheduling pages are on (src/schedule.js), else null.
-export async function bootstrap(db, { admin, userId = null, discordLogin = false, roleTeams = [], roleLogin = false, adminVia = admin ? 'password' : null, rolesExpired = false, scheduling = null }) {
+// drafting: the draft page is on (src/draft.js).
+export async function bootstrap(db, { admin, userId = null, discordLogin = false, roleTeams = [], roleLogin = false, adminVia = admin ? 'password' : null, rolesExpired = false, scheduling = null, drafting = false }) {
   const user = userId ? await db.get('SELECT discord_id, discord_name FROM users WHERE id = ?', userId) : null;
   // The teams this person owns: they can manage those rosters on the site. Captains cannot.
   const manages = user ? [...new Set([...(await db.all("SELECT team_id FROM team_staff WHERE discord_id = ? AND role = 'owner'", user.discord_id)).map(r => r.team_id), ...roleTeams])] : [];
@@ -53,7 +56,7 @@ export async function bootstrap(db, { admin, userId = null, discordLogin = false
     ? await db.get("SELECT player_id FROM profile_claims WHERE discord_id = ? AND status = 'pending'", user.discord_id) : null;
   const suggest = user && !claimed && !pending
     ? await db.get('SELECT id FROM players WHERE discord_id IS NULL AND lower(discord_tag) = lower(?)', user.discord_name) : null;
-  const [leagues, teams, roster, weeks, series, games, players, news, allstar, rules] = await Promise.all([
+  const [leagues, teams, roster, weeks, series, games, players, news, allstar, rules, pastSeasons] = await Promise.all([
     db.all('SELECT * FROM leagues ORDER BY sort'),
     db.all('SELECT * FROM teams ORDER BY name'),
     db.all(`SELECT rs.team_id, rs.slot, p.id AS player_id, p.discord_tag AS tag
@@ -67,6 +70,7 @@ export async function bootstrap(db, { admin, userId = null, discordLogin = false
     db.all('SELECT * FROM news ORDER BY published_at DESC, id DESC LIMIT 50'),
     getSetting(db, 'allstar'),
     getSetting(db, 'rules'),
+    listPastSeasons(db),
   ]);
   return {
     leagues, teams, roster, weeks, series, games, players, news, allstar, rules,
@@ -75,9 +79,13 @@ export async function bootstrap(db, { admin, userId = null, discordLogin = false
       // role_login: Discord roles decide commissioner and owner access. roles_expired: log in again to renew them.
       role_login: roleLogin, admin_via: adminVia, roles_expired: rolesExpired,
       player_id: claimed?.id ?? null, pending_id: pending?.player_id ?? null, suggest_id: suggest?.id ?? null,
-      scheduling: Boolean(scheduling), schedules,
+      scheduling: Boolean(scheduling), schedules, draft: Boolean(drafting),
     },
+    // The pre-season draft, once a commissioner has announced it: { id, name, status, starts_at }.
+    draft: drafting ? await draftSummary(db, { commissioner: Boolean(admin) }) : null,
     league_tz: scheduling?.tz ?? null,
+    // Finished seasons imported from another site (src/pastseason.js).
+    past_seasons: pastSeasons,
   };
 }
 
@@ -114,7 +122,7 @@ export async function playerLog(db, id) {
     LEFT JOIN weeks w ON w.id = s.week_id
     WHERE b.player_id = ? ORDER BY s.league_id, w.number, g.game_number`, id);
   const aliases = await db.all('SELECT id, alias FROM player_aliases WHERE player_id = ? ORDER BY lower(alias)', id);
-  return { player, games, aliases };
+  return { player, games, aliases, past: await playerPast(db, id) };
 }
 
 // ---------- aliases ----------
@@ -428,7 +436,9 @@ export async function saveRules(db, body) {
 export const EXPORT_TABLES = ['leagues', 'teams', 'players', 'roster_slots', 'weeks', 'series', 'games', 'box_scores',
   'registrations', 'news', 'award_votes', 'settings', 'users', 'team_members', 'queue_entries', 'matches', 'match_results', 'scrim_box_scores',
   'solo_matches', 'solo_queue_entries', 'solo_box_scores', 'roster_moves', 'team_staff', 'profile_claims', 'player_aliases',
-  'player_availability', 'availability_overrides', 'schedule_requests'];
+  'player_availability', 'availability_overrides', 'schedule_requests',
+  'past_seasons', 'past_teams', 'past_people', 'past_roster', 'past_games', 'past_box_scores',
+  'drafts', 'draft_picks', 'draft_entries', 'draft_protected', 'draft_protected_saved', 'draft_queue'];
 
 export async function exportAll(db) {
   const out = { exported_at: new Date().toISOString() };

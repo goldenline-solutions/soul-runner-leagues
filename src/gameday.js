@@ -174,7 +174,7 @@ export async function previewsDue(db, { tz, hour = 10, now = new Date() }) {
 export const markPreviewPosted = (db, id, scheduledAt) => db.run('UPDATE series SET hype_posted_for = ?::timestamptz WHERE id = ?', new Date(scheduledAt).toISOString(), id);
 
 // Matchups starting within `minutes` that have had no "starting soon" reminder for that time.
-export const remindersDue = (db, { minutes = 30, now = new Date() } = {}) => db.all(`SELECT s.id, s.scheduled_at, th.name AS home_team, ta.name AS away_team,
+export const remindersDue = (db, { minutes = 30, now = new Date() } = {}) => db.all(`SELECT s.id, s.league_id, s.scheduled_at, th.name AS home_team, ta.name AS away_team,
     th.discord_role_id AS home_role, ta.discord_role_id AS away_role
   FROM series s JOIN teams th ON th.id = s.home_team_id JOIN teams ta ON ta.id = s.away_team_id
   WHERE s.scheduled_at > ?::timestamptz AND s.scheduled_at <= ?::timestamptz AND s.reminded_for IS DISTINCT FROM s.scheduled_at ORDER BY s.scheduled_at`,

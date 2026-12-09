@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "soul-runner-season-export-v1",
+  "title": "Soul Runner season export",
+  "description": "One file holding a whole league season: teams, rosters, players and every game with its box score. Rules that apply everywhere: (1) Copy names exactly as the source spells them, and spell the same team or player the same way every time. (2) Never invent or estimate a value. If the source does not record something, use null (or leave an optional field out). 0 means the source says zero. (3) One entry per game played, never season totals in place of games.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "season", "leagues", "players", "games"],
+  "properties": {
+    "format": { "const": "soul-runner-season-export" },
+    "version": { "const": 1 },
+    "exported_at": { "type": "string", "description": "When this file was made, ISO 8601, e.g. 2026-12-07T18:30:00Z." },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "site_name": { "type": "string" },
+        "notes": { "type": "string", "description": "Anything the importer should know about how the source stores its data." }
+      }
+    },
+    "season": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string", "description": "e.g. Season 1" },
+        "video_game": { "type": ["string", "null"], "description": "e.g. NBA 2K26" },
+        "start_date": { "$ref": "#/$defs/date" },
+        "end_date": { "$ref": "#/$defs/date" },
+        "games_per_matchup": { "type": ["integer", "null"], "minimum": 1, "description": "e.g. 3 for best-of-3 matchups, 1 for single games." }
+      }
+    },
+    "leagues": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Each league or division in the season. A season with no divisions has one league.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "teams"],
+        "properties": {
+          "name": { "type": "string", "description": "e.g. Premier League" },
+          "teams": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["name"],
+              "properties": {
+                "name": { "type": "string" },
+                "abbreviation": { "type": ["string", "null"] },
+                "owner": { "type": ["string", "null"], "description": "Owner or coach name, as the source shows it." },
+                "captains": { "type": "array", "items": { "type": "string" } },
+                "logo_url": { "type": ["string", "null"] },
+                "roster": {
+                  "type": "array",
+                  "description": "Players on the team at the end of the season.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["player"],
+                    "properties": {
+                      "player": { "type": "string", "description": "Must match a players[].name exactly." },
+                      "position": { "enum": ["PG", "SG", "SF", "PF", "C", "6TH", "7TH", null] }
+                    }
+                  }
+                },
+                "final_record": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "The standings line the source shows for this team. Used to cross-check the games.",
+                  "properties": {
+                    "wins": { "type": ["integer", "null"], "minimum": 0 },
+                    "losses": { "type": ["integer", "null"], "minimum": 0 },
+                    "counts": { "enum": ["games", "matchups", null], "description": "Whether wins and losses count single games or whole matchups (series)." }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "players": {
+      "type": "array",
+      "description": "Every person who appears in any roster or box score, once each.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name"],
+        "properties": {
+          "name": { "type": "string", "description": "The one spelling used for this player everywhere in this file." },
+          "discord_tag": { "type": ["string", "null"], "description": "Discord username, if the source has it." },
+          "discord_id": { "type": ["string", "null"], "description": "Discord numeric user id as a string, if the source has it." },
+          "gamertag": { "type": ["string", "null"], "description": "In-game, Steam, PSN or Xbox name, if different from name." },
+          "other_names": { "type": "array", "items": { "type": "string" }, "description": "Other spellings or old names the source used for the same person." }
+        }
+      }
+    },
+    "games": {
+      "type": "array",
+      "description": "Every game of the season, regular season and playoffs, including forfeits.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["league", "stage", "home_team", "away_team", "home_score", "away_score", "box_score"],
+        "properties": {
+          "source_id": { "type": ["string", "null"], "description": "The source site's own id for this game, if it has one." },
+          "league": { "type": "string", "description": "Must match a leagues[].name exactly." },
+          "stage": { "enum": ["regular", "quarterfinal", "semifinal", "final", "other"] },
+          "stage_label": { "type": ["string", "null"], "description": "The source's own wording when stage is other, e.g. Play-in." },
+          "week": { "type": ["integer", "null"], "minimum": 1, "description": "Week or round number of the regular season. null for playoffs or if unknown." },
+          "date": { "$ref": "#/$defs/date" },
+          "game_number": { "type": ["integer", "null"], "minimum": 1, "maximum": 7, "description": "Which game of the matchup between these two teams that week or round: 1, 2, 3. Use 1 for single games." },
+          "home_team": { "type": "string", "description": "Must match a team name in that league exactly." },
+          "away_team": { "type": "string", "description": "Must match a team name in that league exactly." },
+          "home_score": { "type": "integer", "minimum": 0 },
+          "away_score": { "type": "integer", "minimum": 0 },
+          "forfeit": { "enum": ["home", "away", null], "description": "The side that forfeited, if the game was a forfeit. Otherwise null." },
+          "overtime": { "type": ["boolean", "null"] },
+          "box_score": {
+            "type": "array",
+            "description": "One line per player who played. Empty array if the source has no player stats for this game (for example a forfeit).",
+            "items": { "$ref": "#/$defs/stat_line" }
+          },
+          "notes": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "awards": {
+      "type": "array",
+      "description": "Optional: season awards the source lists.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["award", "winner"],
+        "properties": {
+          "award": { "type": "string", "description": "e.g. MVP, Champion, Defensive Player of the Year" },
+          "league": { "type": ["string", "null"] },
+          "winner": { "type": "string", "description": "A player name or a team name, spelled as elsewhere in this file." },
+          "winner_type": { "enum": ["player", "team"] }
+        }
+      }
+    },
+    "season_totals": {
+      "type": "array",
+      "description": "Optional: the per-player season totals the source shows. Include them as well as the games, so the import can be cross-checked. If the source ONLY has totals and no per-game lines, put them here and say so in unknowns.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["player", "games_played", "totals"],
+        "properties": {
+          "player": { "type": "string" },
+          "league": { "type": ["string", "null"] },
+          "team": { "type": ["string", "null"] },
+          "games_played": { "type": ["integer", "null"], "minimum": 0 },
+          "totals": { "$ref": "#/$defs/stats" }
+        }
+      }
+    },
+    "unknowns": {
+      "type": "array",
+      "description": "Plain sentences listing anything missing, unclear or inconsistent in the source, e.g. 'Week 4 Hawks vs Bulls game 2 has a final score but no box score.'",
+      "items": { "type": "string" }
+    }
+  },
+  "$defs": {
+    "date": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "description": "YYYY-MM-DD, or null if unknown." },
+    "stat": { "type": ["integer", "null"], "minimum": 0 },
+    "stats": {
+      "type": "object",
+      "description": "Counting stats. null when the source does not record that stat.",
+      "additionalProperties": false,
+      "required": ["pts", "reb", "ast", "stl", "blk", "tov", "pf", "fgm", "fga", "tpm", "tpa", "ftm", "fta"],
+      "properties": {
+        "pts": { "$ref": "#/$defs/stat", "description": "Points" },
+        "reb": { "$ref": "#/$defs/stat", "description": "Total rebounds" },
+        "ast": { "$ref": "#/$defs/stat", "description": "Assists" },
+        "stl": { "$ref": "#/$defs/stat", "description": "Steals" },
+        "blk": { "$ref": "#/$defs/stat", "description": "Blocks" },
+        "tov": { "$ref": "#/$defs/stat", "description": "Turnovers" },
+        "pf": { "$ref": "#/$defs/stat", "description": "Personal fouls" },
+        "fgm": { "$ref": "#/$defs/stat", "description": "Field goals made (2-pointers and 3-pointers together)" },
+        "fga": { "$ref": "#/$defs/stat", "description": "Field goals attempted (2-pointers and 3-pointers together)" },
+        "tpm": { "$ref": "#/$defs/stat", "description": "3-pointers made" },
+        "tpa": { "$ref": "#/$defs/stat", "description": "3-pointers attempted" },
+        "ftm": { "$ref": "#/$defs/stat", "description": "Free throws made" },
+        "fta": { "$ref": "#/$defs/stat", "description": "Free throws attempted" },
+        "oreb": { "$ref": "#/$defs/stat", "description": "Optional: offensive rebounds" },
+        "dreb": { "$ref": "#/$defs/stat", "description": "Optional: defensive rebounds" },
+        "minutes": { "type": ["number", "null"], "minimum": 0, "description": "Optional: minutes played" },
+        "plus_minus": { "type": ["integer", "null"], "description": "Optional: plus/minus" }
+      }
+    },
+    "stat_line": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["player", "side", "stats"],
+      "properties": {
+        "player": { "type": "string", "description": "Must match a players[].name exactly." },
+        "side": { "enum": ["home", "away"], "description": "Which team the player played for in this game." },
+        "position": { "enum": ["PG", "SG", "SF", "PF", "C", null], "description": "Position played in this game, if recorded." },
+        "stats": { "$ref": "#/$defs/stats" }
+      }
+    }
+  }
+}

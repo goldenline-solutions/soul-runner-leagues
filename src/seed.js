@@ -15,7 +15,7 @@ const LEAGUES = [
   {
     id: 'affiliate', name: 'G-League', season_name: 'G-League: Season 1', sort: 2,
     blurb: '20 weekends · 60 best-of-3 matchups · Three matchups per weekend. Each team faces every other team four times, with one best-of-three matchup per weekend.',
-    teams: ['Cleveland', 'Detroit', 'Las Vegas', 'Miami', 'Pittsburgh', 'San Diego'],
+    teams: ['Northern Lights', 'Dublin Hounds', 'Maui Mantis Shrimp', 'Brazilian Flight', 'Pittsburgh', 'Port-au-Price Pirates'],
   },
 ];
 
@@ -47,6 +47,8 @@ export function seedSql() {
       `(${lit(league.id)}, ${weekRef(league.id, w.week)}, 'regular', ${i + 1}, '', ${teamRef(league.id, s.home)}, ${teamRef(league.id, s.away)})`));
     out.push(`INSERT INTO series (league_id, week_id, stage, slot, label, home_team_id, away_team_id) VALUES\n  ${series.join(',\n  ')};`);
   }
+  // Mexico stepped down during the season (migrations/0026_team_changes.sql).
+  out.push("UPDATE teams SET withdrawn = TRUE WHERE league_id = 'premier' AND name = 'Mexico';");
   out.push(`INSERT INTO roster_slots (team_id, slot)\n  SELECT t.id, s.slot FROM teams t CROSS JOIN (VALUES ${ROSTER_SLOTS
     .map((s, i) => `(${lit(s)}, ${i})`).join(', ')}) AS s(slot, ord) ORDER BY t.id, s.ord;`);
   out.push(`INSERT INTO series (league_id, week_id, stage, slot, label) VALUES\n  ${PLAYOFFS

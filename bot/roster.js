@@ -42,6 +42,9 @@ export const commands = [{
     ]),
     sub('setrole', "Commissioners: set the Discord role a team's players get", [TEAM, { type: 8, name: 'role', description: 'The team role', required: true }]),
     sub('autoroles', 'Commissioners: scan the server roles and match them to teams by name'),
+    sub('autolink', 'Commissioners: link roster players to the server member with the same name', [
+      { type: 5, name: 'apply', description: 'Save the links and give roles. Leave out to only see what would be linked.' },
+    ]),
     sub('sync', 'Commissioners: make everyone\'s roles match the rosters, and list problems'),
   ],
 }];
@@ -281,6 +284,42 @@ const ACTIONS = {
     const role = i.options.getRole('role');
     const team = await roster.setTeamRole(db, teamId(i), role.id);
     await quiet(i, `**${team.name}** players now get <@&${role.id}>. Run \`/roster sync\` to give it to the current roster.`);
+  },
+  // Roster players with no Discord account are matched to server members by name. Without
+  // apply it only reports; with it the records are linked and the members get their team roles.
+  autolink: async (i, ctx) => {
+    await i.deferReply({ flags: EPHEMERAL });
+    const apply = i.options.getBoolean('apply') === true;
+    const members = [];
+    try {
+      for (let after; ;) { // the member list comes 1000 at a time
+        const page = [...(await i.guild.members.list({ limit: 1000, after })).values()];
+        members.push(...page.filter(m => !m.user.bot).map(m => ({ id: m.user.id, names: [m.nickname, m.displayName, m.user.globalName, m.user.username].filter(Boolean) })));
+        if (page.length < 1000) break;
+        after = page.at(-1).user.id;
+      }
+    } catch (err) {
+      throw new UserError(`Could not read the member list (${err.message}). Turn on **Server Members Intent** for the bot: Discord Developer Portal → your app → Bot → Privileged Gateway Intents.`);
+    }
+    const r = await roster.autoLink(ctx.db, members, { apply });
+    const problems = [];
+    if (apply) {
+      for (const l of r.linked) {
+        const warnings = await applyRoles(i, ctx, l.discord_id, l.roles);
+        if (warnings.length) problems.push(`${l.tag}: ${warnings[0]}`);
+      }
+    }
+    const list = (title, items) => (items.length ? [`**${title} (${items.length})**`, items.slice(0, 40).join(', ') + (items.length > 40 ? `, …and ${items.length - 40} more` : '')] : []);
+    const lines = [
+      apply ? `Linked ${r.linked.length} roster player${r.linked.length === 1 ? '' : 's'} to their Discord account and gave them their team roles.`
+        : `Checked ${members.length} members. ${r.linked.length} roster player${r.linked.length === 1 ? '' : 's'} can be linked. Nothing is saved yet: run \`/roster autolink apply:True\` to link them.`,
+      ...list(apply ? 'Linked' : 'Would link', r.linked.map(l => `${l.tag} → <@${l.discord_id}>${l.merged ? ` (merges "${l.merged}")` : ''}`)),
+      ...list('Not sure, link by hand', r.unsure.map(u => `${u.tag} (${u.why})`)),
+      ...list('No member with that name', r.none),
+      ...list('Role problems', problems),
+      r.unsure.length || r.none.length ? 'Link the rest with `/roster link`, or have the player claim their profile on the site.' : '',
+    ].filter(Boolean);
+    await i.editReply({ content: lines.join('\n').slice(0, 1950), allowedMentions: { parse: [] } });
   },
   sync: async (i, ctx) => {
     await i.deferReply({ flags: EPHEMERAL });

@@ -5,6 +5,8 @@ import { scorer } from './scorer.js';
 import { desk } from './desk.js';
 import { renderTicker } from './ticker.js';
 import { scheduling } from './scheduling.js';
+import { history } from './history.js';
+import { draft } from './draft.js';
 
 // [route, page title, view, options]
 //   nav:   shorter label for the nav bar
@@ -24,9 +26,12 @@ const PAGES = [
   ['schedule', 'Premier: Season 1', () => v.schedule('premier'), { nav: 'Schedule' }],
   ['gleagueSchedule', 'G-League: Season 1', () => v.schedule('affiliate'), { under: 'schedule' }],
   ['scheduling', 'Scheduling', scheduling, { when: () => store.data.me.scheduling }],
+  // The pre-season draft: shown once a commissioner has set one up (commissioners) or announced it.
+  ['draft', 'Draft', draft, { when: () => store.data.me.draft && Boolean(store.data.draft) }],
   ['standings', 'Standings', v.standingsView],
   ['stats', 'Player Stats', v.stats],
   ['awards', 'Awards Race', v.awards],
+  ['history', 'Past Seasons', history, { when: () => store.data.past_seasons?.length > 0 }],
   ['allstar', 'All-Star Game', v.allstar],
   ['playoffs', 'Playoffs', v.playoffs],
   ['news', "Tyreek's Desk: News and Notes", v.news, { nav: "Tyreek's Desk" }],
@@ -71,7 +76,7 @@ function renderNav(active) {
   $('#footerNav').innerHTML = PAGES.filter(p => shown(p) && (!isStaff(p) || admin))
     .map(p => link(p, isStaff(p) ? 'staff-foot' : '')).join('');
   const cw = currentWeek('premier');
-  $('#headerMeta').innerHTML = (cw
+  $('#headerMeta').innerHTML = draftChip() + (cw
     ? `<a class="live-chip${cw.live ? ' live' : ''}" href="#schedule"><span class="dot" aria-hidden="true"></span><span class="live-label">${cw.live ? 'This weekend' : 'Up next'} · </span>Weekend ${pad2(cw.week.number)}<span class="live-date"> · ${esc(cw.week.date_label)}</span></a>`
     : '') + (admin ? `<span class="staff-links">${PAGES.filter(isStaff).map(p => link(p, 'staff-link')).join('')}</span>` : '') + `<span class="staff-links">${discordButton('staff-link')}</span>`;
   $('#headerMeta').classList.toggle('has-staff', admin);
@@ -89,6 +94,15 @@ function renderNav(active) {
   $('#footerAuth').innerHTML = [discord, admin
     ? `<span class="muted">Commissioner mode${via === 'discord' ? ' (Discord role)' : ''}</span>${via === 'discord' ? '' : ' · <button class="link-btn" data-logout>Log out</button>'}`
     : `<a class="muted" href="#game">Commissioner login</a>${store.data.me.roles_expired ? ' · <a class="muted" href="/api/auth/discord">Log in again to renew your Discord roles</a>' : ''}`].filter(Boolean).join(' · ');
+}
+
+// A chip in the header while a draft is coming up or under way.
+function draftChip() {
+  const d = store.data.me.draft && store.data.draft;
+  if (!d || !['open', 'live', 'paused'].includes(d.status)) return '';
+  const live = d.status !== 'open';
+  const when = d.starts_at ? new Date(d.starts_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : 'soon';
+  return `<a class="live-chip draft-chip${live ? ' live' : ''}" href="#draft"><span class="dot" aria-hidden="true"></span>${live ? 'Draft live now' : `Draft · ${esc(when)}`}</a>`;
 }
 
 // "Log in with Discord", or the logged-in person's name (a link to their profile, their waiting

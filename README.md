@@ -367,6 +367,7 @@ apply on top of it.
 | `/roster staff team user position` | Commissioner | Makes a member an `owner` or `captain` of a team, or `remove`s them. Gives the team role and the Owner or Captain role. |
 | `/roster freeagent user [action]` | Commissioner | Puts a member with no team in the pool and gives the free agent role. `action: remove` takes them out. |
 | `/roster link user player` | Commissioner | Connects a member to a player record that already exists, so stats and roster spot stay with them. |
+| `/roster autolink [apply]` | Commissioner | Links roster players with no Discord account to the server member with the same name (nickname, display name or username; capitals, spaces and symbols ignored), and gives them their team roles. Without `apply` it only lists what it would link. Names that fit more than one member, or none, are listed for `/roster link`. Needs Server Members Intent. |
 | `/roster autoroles` | Commissioner | Scans the server's roles and sets team roles and the commissioner, free agent, owner and captain roles by name. |
 | `/roster setrole team role` | Commissioner | The role a team's players get, set by hand. |
 | `/roster sync` | Commissioner | Makes everyone's team, free agent, owner and captain roles match the database. Other roles are never touched. |
@@ -441,6 +442,48 @@ Teams are not balanced by skill: there are no player ratings yet. The place to d
 **Testing alone:** give yourself a position role, run `/solo testfill`, then `/solo join`. The
 thread and match card appear within 30 seconds; the match cancels 5 minutes later.
 
+## The draft
+
+A live pre-season draft on the site's **Draft** page: Premier League owners pick, in the same
+order every round, from free agents who declared and from G-League bench players. Code:
+`src/draft.js` (rules), `bot/draft.js` (Discord posts), `public/js/draft.js` (the page and the
+Commissioner's Desk section), `migrations/0024_draft.sql`.
+
+**It is off unless `DRAFT=1`**, on the site and in the bot. To turn it on for the league: add
+`DRAFT=1` to `.env` and to the Vercel project, restart the bot, and run `/draft setup channel:#channel`
+in the server (or set `DRAFT_CHANNEL_ID`). To look at it with sample data and no Discord:
+`node ../.claude/draft-demo.mjs`, then http://localhost:8792/#draft (commissioner password
+`draft-demo`).
+
+**Running one (commissioner)**
+
+1. Commissioner's Desk → **Draft**: name, start time, seconds per pick (default 120), rounds, and
+   the draft order. Save, then **Announce** on the Draft page: the page appears for everyone with
+   a countdown, and the bot posts the announcement.
+2. Until the deadline (the start time unless you set an earlier one): free agents declare on the
+   Draft page; each G-League owner chooses up to 5 protected players (the five starting slots if
+   they choose nothing; a commissioner can fill it in); unprotected G-League players are in the
+   pool unless they opt out.
+3. The draft goes live by itself at the start time. The commissioner bar has Pause / Resume,
+   +30 seconds, Undo last pick and End draft, and a commissioner can pick for the team on the clock.
+
+**Rules the code applies**
+
+- Only owners pick (`/roster staff` owners, or the Owner role with the team's role). Premier teams
+  keep their rosters and draft into open spots; a full roster is skipped; an owner can pass, which
+  ends that team's draft. The draft ends when every roster is full, the pool is empty, the rounds
+  run out, or a whole round goes by without a pick.
+- When the clock runs out the pick comes from the owner's wish list (the ★ on the Draft page),
+  else the best available player (points per game; last season's counts a little less).
+- A pick moves the player at once: a G-League player leaves that roster, and the move is logged
+  in `roster_moves`, so the bot fixes roles and posts the transaction like any other move.
+- The clock needs no timer on the server: every load of the page and the bot (every 5 seconds)
+  settle whatever is overdue, so a late pick is made as soon as anyone looks.
+
+**Discord**: the bot posts the announcement, a reminder an hour before, "the draft is live",
+a card per pick, a ping for the owners on the clock, and a recap. `/draft status` shows where
+the draft stands.
+
 ## Scheduling
 
 Players say when they can play, a team's owners and captains see the times that suit both
@@ -488,7 +531,7 @@ another game of either team are left out.
 | `/schedule upcoming` | anyone | Game times that are set. |
 | `/schedule availability` | anyone | Link to the page where players fill in their week. |
 | `/schedule set matchup time`, `/schedule clear matchup` | commissioner | Sets or removes a game time directly. |
-| `/schedule setup [requests] [gameday]` | commissioner | The channels. |
+| `/schedule setup [requests] [gameday] [league]` | commissioner | The channels. With `league:` they are that league's own (its requests, nudges, previews and reminders go there); without it they are for every league that has none of its own. |
 | `/schedule preview` | commissioner | Posts the game day previews now, for every matchup in the next 30 hours (for testing). |
 | `/schedule nudge` | commissioner | Posts the availability reminder now (below), even if this weekend's was already sent. |
 
@@ -516,7 +559,7 @@ it); without it the bot writes a plain one. A matchup scheduled later the same d
 within 15 seconds; one moved to another time is posted again; a game before 5 am counts for the
 evening before. Thirty minutes before tip-off the bot pings both team roles.
 
-**Availability nudges.** Two days before each weekend at 18:00 league time (`NUDGE_DAYS_BEFORE`,
+**Availability nudges.** Off unless `SCHEDULE_NUDGES=1`; without it a nudge goes out only when a commissioner runs `/schedule nudge`. When on: two days before each weekend at 18:00 league time (`NUDGE_DAYS_BEFORE`,
 `NUDGE_HOUR`), the bot posts one reminder in the scheduling channel: per team, the players who
 have not filled in their week, pinged (a player whose record has no Discord account is named
 instead). Only teams that still have a matchup without a game time that weekend are listed, and a
@@ -532,6 +575,25 @@ Site API (JSON; a Discord login cookie, or the commissioner login):
 | `POST /api/series/:id/requests` | Body: `at` (ISO time), `message`, `team_id` (only needed for a commissioner). |
 | `POST /api/schedule/requests/:id/accept`, `/deny`, `/cancel`, `/counter` | Answer a request. `deny`: `note`. `counter`: `at`, `message`. |
 | `PUT /api/admin/series/:id/time` | Commissioner: `{ at }` sets the game time, `{ at: null }` clears it. |
+
+## Past seasons
+
+A finished season from another site can be loaded as a read-only **Past Seasons** page: standings,
+player stats, every game with its box score, and the teams. It is stored apart from the current
+season (the `past_*` tables), so the live teams, schedule, standings and stats do not change.
+
+1. Give the other site's owner the three files in `season-import/`: the format
+   (`season-export.schema.json`), a sample (`season-export.example.json`) and the prompt
+   (`EXTRACTION_PROMPT.md`). They get back one JSON file.
+2. Commissioner's Desk → **Past seasons** → **Choose season file**. The file is checked first:
+   problems that stop the import are listed, and so are numbers worth a look (player points that
+   do not add up to the score, more makes than attempts).
+3. **Import this season**. Importing a season with the same name again replaces it.
+
+Names in the file are linked to a profile here when the Discord id matches, or when exactly one
+profile has that name as its Discord tag, Steam tag or an alias; that profile then shows a
+"Past seasons" line. No players are created. To link someone later, add their old name as an
+alias on their profile and press **Match players again**. Rules: `src/pastseason.js`.
 
 ## Data and backups
 
@@ -565,6 +627,8 @@ src/solo.js            solo queue: position seating, accept, report
 src/roster.js          roster rules: sign, release, move, free agents
 src/discord-oauth.js   "Log in with Discord" for the site
 src/schedule.js        scheduling: availability, best times, game time requests
+src/pastseason.js      past seasons: checking and importing a season export file
+season-import/         the season export format, a sample and the prompt for the other site
 src/gameday.js         game day previews for Discord
 src/tz.js              time zone maths and typed times ("sat 8pm")
 bot/                   Discord bot: index.js (startup, routing), boxscore.js (screenshot reading), scrim.js (scrim queue), solo.js (solo queue), roster.js (rosters and roles), gamenews.js (game recaps), schedule.js (game time requests, game day previews)

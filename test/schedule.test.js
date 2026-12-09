@@ -7,7 +7,7 @@ import { saveGame } from '../src/league.js';
 import * as schedule from '../src/schedule.js';
 import * as gameday from '../src/gameday.js';
 import { zoned, zonedToUtc, parseWhen, formatWhen, addDays } from '../src/tz.js';
-import bot, { requestPayload, announceRequests, postPreviews, postReminders, postNudge, nudgeMessages, handle, commands } from '../bot/schedule.js';
+import bot, { channels, requestPayload, announceRequests, postPreviews, postReminders, postNudge, nudgeMessages, handle, commands } from '../bot/schedule.js';
 
 const TZ = 'America/New_York';
 const HOUR = 3600e3;
@@ -463,4 +463,67 @@ test('availability nudges: who is reminded, when, and only once per weekend', as
   // A matchup with a game time needs no more availability; a player who fills in drops off.
   await schedule.setSeriesTime(db, s.id, at(1, 20));
   assert.ok(!(await schedule.nudgeList(db, { tz: TZ, now: wednesday(19) })).teams.some(t => t.team_id === s.away_team_id));
+});
+
+test('each league can have its own channels; a league without any uses the general ones', async () => {
+  const { db, s, owner } = await league();
+  const client = fakeClient();
+  const ctx = { db, leagueTz: TZ, gameDayHour: 10, ingest: { apiKey: '' } };
+  const setup = async options => {
+    const i = {
+      ...press(client, '', { admin: true }), commandName: 'schedule', isChatInputCommand: () => true,
+      options: { getSubcommand: () => 'setup', getChannel: k => (options[k] ? { id: options[k] } : null), getString: k => options[k] ?? null },
+    };
+    await handle(i, ctx);
+    return i.out[0].content;
+  };
+  assert.deepEqual(commands[0].options.find(o => o.name === 'setup').options.map(o => o.name), ['requests', 'gameday', 'league']);
+
+  // Only the Premier League has channels: G-League requests wait.
+  await setup({ requests: 'c-prem', league: 'premier' });
+  assert.deepEqual(await channels(ctx, 'premier'), { requests: 'c-prem', gameday: 'c-prem' });
+  assert.deepEqual(await channels(ctx, 'affiliate'), { requests: '', gameday: '' });
+  // General channels, then the G-League's own requests channel on top.
+  await setup({ requests: 'c-all', gameday: 'c-day' });
+  assert.deepEqual(await channels(ctx, 'affiliate'), { requests: 'c-all', gameday: 'c-day' });
+  assert.deepEqual(await channels(ctx, 'premier'), { requests: 'c-prem', gameday: 'c-day' });
+  const reply = await setup({ requests: 'c-g', gameday: 'c-gday', league: 'affiliate' });
+  assert.match(reply, /\*\*Premier League\*\* · requests: <#c-prem> · game day previews and reminders: <#c-day>\n\*\*G-League\*\* · requests: <#c-g> · game day previews and reminders: <#c-gday>/);
+
+  // A request in each league lands in that league's channel.
+  const g = await db.get(`SELECT s.* FROM series s JOIN weeks w ON w.id = s.week_id WHERE s.league_id = 'affiliate' AND s.stage = 'regular' ORDER BY w.number DESC, s.id LIMIT 1`);
+  const when = new Date(Math.ceil(Date.now() / HOUR) * HOUR + 3 * 24 * HOUR);
+  await schedule.createRequest(db, { seriesId: s.id, at: when, actor: owner });
+  await schedule.createRequest(db, { seriesId: g.id, at: new Date(when.getTime() + 5 * HOUR), actor: { ...COMMISSIONER, teams: [] }, teamId: g.home_team_id });
+  client.sent.length = 0;
+  await announceRequests(client, ctx);
+  assert.deepEqual(client.sent.map(m => m.channel).sort(), ['c-g', 'c-prem']);
+
+  // Game day previews and the reminder before tip-off, too.
+  const soon = new Date(Date.now() + 20 * 60e3);
+  await schedule.setSeriesTime(db, s.id, soon);
+  await schedule.setSeriesTime(db, g.id, new Date(soon.getTime() + 3 * HOUR));
+  client.sent.length = 0;
+  assert.equal(await postPreviews(client, ctx, { force: true }), 2);
+  assert.deepEqual(client.sent.map(m => [m.channel, m.payload.embeds.length]).sort(), [['c-day', 1], ['c-gday', 1]]);
+  client.sent.length = 0;
+  await postReminders(client, ctx);
+  assert.deepEqual(client.sent.map(m => m.channel), ['c-day']);
+});
+
+test('a withdrawn team: its matchups are left out of scheduling and nudges', async () => {
+  const { db, s, now, owner, at } = await league();
+  assert.equal((await db.get("SELECT withdrawn FROM teams WHERE league_id = 'premier' AND name = 'Mexico'")).withdrawn, true);
+  assert.equal(await count(db, 'teams WHERE withdrawn'), 1);
+  const open = async () => (await schedule.teamScheduling(db, s.home_team_id, owner, { tz: TZ, now })).matchups.map(m => m.series_id);
+  assert.ok((await open()).includes(s.id));
+  assert.ok((await schedule.nudgeList(db, { tz: TZ, now })).teams.some(t => t.team_id === s.away_team_id));
+
+  await db.run('UPDATE teams SET withdrawn = TRUE WHERE id = ?', s.away_team_id);
+  assert.ok(!(await open()).includes(s.id));
+  assert.ok(!((await schedule.nudgeList(db, { tz: TZ, now }))?.teams ?? []).some(t => t.team_id === s.away_team_id));
+  // The G-League teams carry the league's own names.
+  assert.deepEqual((await db.all("SELECT name FROM teams WHERE league_id = 'affiliate' ORDER BY name")).map(t => t.name),
+    ['Brazilian Flight', 'Dublin Hounds', 'Maui Mantis Shrimp', 'Northern Lights', 'Pittsburgh', 'Port-au-Price Pirates']);
+  void at;
 });

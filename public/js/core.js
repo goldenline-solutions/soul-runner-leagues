@@ -33,6 +33,12 @@ export async function load() {
   d.teamById = new Map(d.teams.map(t => [t.id, t]));
   d.weekById = new Map(d.weeks.map(w => [w.id, w]));
   d.seriesById = new Map(d.series.map(s => [s.id, s]));
+  // A team that withdrew keeps its results, but its unplayed matchups leave the schedule.
+  // allSeries still has them, so a commissioner can enter a game that was played (Upload Results).
+  const out = new Set(d.teams.filter(t => t.withdrawn).map(t => t.id));
+  const played = new Set(d.games.map(g => g.series_id));
+  d.allSeries = d.series;
+  d.series = d.series.filter(s => played.has(s.id) || !(out.has(s.home_team_id) || out.has(s.away_team_id)));
   d.leagueById = new Map(d.leagues.map(l => [l.id, l]));
   d.gamesBySeries = new Map();
   for (const g of d.games) {
@@ -129,7 +135,8 @@ export function standings(league) {
   }
   // Ranked by series (matchup) win percentage, then game win percentage, then point differential.
   const gamePct = r => (r.gp ? r.w / r.gp : 0);
-  return [...rows.values()].sort((a, b) => seriesPct(b) - seriesPct(a) || gamePct(b) - gamePct(a)
+  // A team that withdrew from the season is listed last, so it takes no playoff seed.
+  return [...rows.values()].sort((a, b) => Boolean(a.team.withdrawn) - Boolean(b.team.withdrawn) || seriesPct(b) - seriesPct(a) || gamePct(b) - gamePct(a)
     || b.diff - a.diff || a.team.name.localeCompare(b.team.name));
 }
 

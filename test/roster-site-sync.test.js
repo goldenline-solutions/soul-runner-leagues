@@ -105,7 +105,7 @@ test('an owner logged in with Discord manages their own roster on the site, with
 
   // The site knows which team they run.
   const me = (await api.bootstrap(db, { admin: false, userId: user.id, discordLogin: true })).me;
-  assert.deepEqual(me, { admin: false, user: { name: 'olive' }, manages: [mine.id], discord_login: true, role_login: false, admin_via: null, roles_expired: false, player_id: null, pending_id: null, suggest_id: null, scheduling: false, schedules: [] });
+  assert.deepEqual(me, { admin: false, user: { name: 'olive' }, manages: [mine.id], discord_login: true, role_login: false, admin_via: null, roles_expired: false, player_id: null, pending_id: null, suggest_id: null, scheduling: false, schedules: [], draft: false });
   assert.deepEqual((await api.bootstrap(db, { admin: false })).me.manages, []);
 
   await roster.addFreeAgent(db, { member: { id: '111', name: 'ann' } });
