@@ -61,6 +61,11 @@ const SAME = new Map(Object.entries({
 // The twelve boxes of the 2K Card stats page. A picture with most of these is that page, and
 // then nothing else on it is a stat (not the overall, the build name or the streak boxes).
 const SCREEN = ['GP', 'POINTS', 'REBOUNDS', 'ASSISTS', '3PT%', 'FT%', 'STEALS', 'BLOCKS', 'WIN%', 'FG%', 'TURNOVERS', 'FOULS'];
+// Everything that counts as a stat. Screens are full of other words with numbers near them
+// (menus, badges, a photo's noise), and nobody checks a reading before it shows, so a label that
+// is not in this list is not kept.
+const STATS = new Set([...SCREEN, 'PPG', 'RPG', 'APG', 'SPG', 'BPG', 'TOPG', 'MPG', 'WINS', 'LOSSES', 'RECORD', 'PTS', 'REB', 'AST',
+  'STL', 'BLK', 'TO', 'TOV', 'PF', 'MIN', 'FGM', 'FGA', '3PM', '3PA', 'FTM', 'FTA', '+/-', 'TEAMMATE GRADE', 'DOUBLE DOUBLES', 'TRIPLE DOUBLES']);
 // On every mode's screen alike, so they say nothing about the mode they are filed under.
 const NOT_STATS = new Set(['OVR', 'PARK MVPS BEATEN', 'LONGEST STREAK BROKEN', 'LONGEST STREAK HELD', 'STATS', 'STREAK BREAKER', '2K CARD']);
 
@@ -183,7 +188,7 @@ export function parseCard(lines, text = '') {
   const isScreen = screen.length >= 6;
   return {
     mode: cardMode(all.replace(/PARK MVPS? BEATEN/gi, '')),
-    stats: [...stats].filter(([label]) => !isScreen || SCREEN.includes(label)).map(([label, value]) => ({ label, value })),
+    stats: [...stats].filter(([label]) => (isScreen ? SCREEN.includes(label) : STATS.has(label))).map(([label, value]) => ({ label, value })),
     labels: isScreen ? screen.map(c => ({ label: cleanLabel(c.text), x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1 })) : [],
   };
 }

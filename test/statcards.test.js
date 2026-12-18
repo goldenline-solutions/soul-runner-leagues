@@ -80,6 +80,8 @@ test('labels over numbers, and label and number side by side', () => {
 
   // A picture with no stats on it gives none.
   assert.deepEqual(parseCard([line(20, 'Thanks for watching my stream'), line(80, 'like and subscribe')]).stats, []);
+  // Words that are not stats are not kept, whatever number is under them.
+  assert.deepEqual(parseCard([row(10, ['BALL HANDLE', 'HOOPER', 'PPG']), row(60, ['88', '12', '9.5'])]).stats, [{ label: 'PPG', value: '9.5' }]);
   // Unsure words are left out.
   assert.deepEqual(parseCard([row(10, ['PPG', 'APG']), { words: row(60, ['9.9', '7.7']).words.map((w, i) => ({ ...w, confidence: i ? 95 : 10 })) }]).stats, [{ label: 'APG', value: '7.7' }]);
 });
