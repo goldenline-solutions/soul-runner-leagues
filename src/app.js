@@ -13,6 +13,7 @@ import * as schedule from './schedule.js';
 import * as past from './pastseason.js';
 import * as draft from './draft.js';
 import * as signup from './signup.js';
+import * as statcards from './statcards.js';
 
 export const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -44,6 +45,8 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
   const drafting = draft.draftOn(env);
   // Player sign-up (src/signup.js) is off unless SIGNUP=1.
   const signups = signup.signupOn(env);
+  // 2K stat cards on profiles (src/statcards.js) are off unless STAT_CARDS=1.
+  const cards = statcards.statCardsOn(env);
 
   // [method, pattern, handler, options]. Handlers receive ctx and return JSON-able data.
   const routes = [
@@ -59,7 +62,10 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
     ['GET', /^\/api\/stats$/, ctx => api.stats(db, {
       league: ctx.query.get('league') || 'premier', phase: ctx.query.get('phase') || 'regular',
     })],
-    ['GET', /^\/api\/players\/(\d+)$/, ctx => api.playerLog(db, id(ctx.params[0]))],
+    ['GET', /^\/api\/players\/(\d+)$/, async ctx => {
+      const log = await api.playerLog(db, id(ctx.params[0]));
+      return cards ? { ...log, cards: await statcards.playerCards(db, log.player.id) } : log;
+    }],
     ['GET', /^\/api\/awards$/, ctx => api.awards(db, ctx.voter().id)],
     ['POST', /^\/api\/awards\/vote$/, async ctx => {
       const voter = ctx.voter();
@@ -181,6 +187,25 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
     ['PUT', /^\/api\/players\/(\d+)\/photo$/, async ctx => api.savePlayerPhoto(db, id(ctx.params[0]), await ctx.actor(), ctx.body), { maxBody: 2e6 }],
     ['DELETE', /^\/api\/players\/(\d+)\/photo$/, async ctx => api.deletePlayerPhoto(db, id(ctx.params[0]), await ctx.actor())],
     ['GET', /^\/api\/players\/(\d+)\/photo$/, ctx => api.readPlayerPhoto(db, id(ctx.params[0]), ctx.query.has('v')), { raw: true }],
+    // 2K stat cards on a profile: the owner or the commissioner uploads screenshots, the bot reads them.
+    ['POST', /^\/api\/players\/(\d+)\/cards$/, async ctx => {
+      if (!cards) throw new UserError('Stat cards are not turned on for this site.', 404);
+      const actor = await ctx.actor();
+      if (!(await api.rateLimit(db, `cards:${actor.discordId ?? ctx.ip}`, 10, 3600))) throw new UserError('Too many uploads. Try again later.', 429);
+      return statcards.addCards(db, id(ctx.params[0]), actor, ctx.body);
+    }, { maxBody: statcards.BODY_MAX_BYTES }],
+    ['PATCH', /^\/api\/players\/(\d+)\/cards\/(\d+)$/, async ctx => {
+      if (!cards) throw new UserError('Stat cards are not turned on for this site.', 404);
+      return statcards.setCardMode(db, id(ctx.params[0]), await ctx.actor(), id(ctx.params[1]), String(ctx.body.mode ?? ''));
+    }],
+    ['DELETE', /^\/api\/players\/(\d+)\/cards\/(\d+)$/, async ctx => {
+      if (!cards) throw new UserError('Stat cards are not turned on for this site.', 404);
+      return statcards.removeCard(db, id(ctx.params[0]), await ctx.actor(), id(ctx.params[1]));
+    }],
+    ['GET', /^\/api\/players\/(\d+)\/cards\/(\d+)\/image$/, async ctx => {
+      if (!cards) throw new UserError('Stat cards are not turned on for this site.', 404);
+      return statcards.readCardImage(db, id(ctx.params[0]), await ctx.actor(), id(ctx.params[1]));
+    }, { raw: true }],
 
     // Scheduling: a player's weekly availability, a team's best times, and game time requests
     // between teams. The Discord bot calls the same src/schedule.js functions and posts each

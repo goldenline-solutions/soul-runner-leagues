@@ -20,6 +20,8 @@ import draftFeature from './draft.js';
 import { draftOn } from '../src/draft.js';
 import signupFeature from './signup.js';
 import { signupOn } from '../src/signup.js';
+import statCardsFeature from './statcards.js';
+import { statCardsOn } from '../src/statcards.js';
 
 const FEATURES = [boxscore, scrim, solo, roster, gamenews];
 // What the scrim and solo queues need in their channels (the pinned live message, the private match
@@ -37,6 +39,8 @@ if (schedulingOn(env)) FEATURES.push(scheduleFeature);
 if (draftOn(env)) FEATURES.push(draftFeature);
 // New player sign-ups are posted in a channel (/signup setup) only with SIGNUP=1.
 if (signupOn(env)) FEATURES.push(signupFeature);
+// Stat card screenshots (sign-ups and profile uploads) are read with OCR only with STAT_CARDS=1.
+if (statCardsOn(env)) FEATURES.push(statCardsFeature);
 if (!env.DISCORD_TOKEN) {
   console.error(`DISCORD_TOKEN is not set. Add the bot token to ${envFile} (see the Discord bot section of README.md).`);
   process.exit(1);

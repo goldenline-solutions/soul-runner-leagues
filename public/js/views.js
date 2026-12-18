@@ -8,7 +8,7 @@ import { totals, derive, mergeByPlayer, rate, archetype, insights, highs, ARCHET
 
 const SCOUT_MIN_GAMES = 2; // same as src/scouting.js
 import { renderDiscord } from './discord-md.js';
-import { signupForm, signupAfter } from './signup.js';
+import { signupForm, signupAfter, shrink } from './signup.js';
 
 // ---------- About ----------
 
@@ -731,10 +731,30 @@ const pctCell = x => (x === null ? '—' : `${(x * 100).toFixed(1)}%`);
 
 // #player/ID, or #player/ID?league=gleague for someone who has played in both leagues.
 player.after = async (el, id, query) => {
-  const { player: p, games: every, aliases, past = [] } = await api(`/api/players/${id}`);
+  const { player: p, games: every, aliases, past = [], cards = null } = await api(`/api/players/${id}`);
   const d = store.data, { me } = d;
   const pid = Number(id);
   const canEdit = me.admin || me.player_id === pid;
+  // 2K stat cards (src/statcards.js): what the bot read off this player's own screenshots.
+  const waitingCards = cards ? cards.cards.filter(c => c.status === 'waiting').length : 0;
+  const CARD_MODES = [['rec', 'Rec'], ['city', 'City'], ['proam', 'Pro-Am'], ['theater', 'Theater'], ['proving', 'Proving Grounds'], ['', 'Other']];
+  const cardNote = c => (c.status === 'waiting' ? 'waiting to be read' : c.status === 'unreadable' ? 'could not be read' : `${esc(c.name)} · ${c.count} stat${c.count === 1 ? '' : 's'}`);
+  const cardBox = !cards || (!cards.modes.length && !canEdit) ? '' : `<section class="k2-stats" aria-labelledby="cardHeading">
+      <div class="section-head"><h3 id="cardHeading">2K Stats</h3><span class="badge">SELF-REPORTED</span></div>
+      <p class="muted small">Read automatically from this player's own stat card screenshots. Not league games, and not checked by the league.</p>
+      ${cards.modes.map(m => `<h4 class="card-mode">${esc(m.name)}</h4>
+      <div class="stats card-tiles">${m.stats.map(s => `<div class="stat"><strong>${esc(s.value)}</strong><span>${esc(s.label)}</span></div>`).join('')}</div>`).join('')}
+      ${!cards.modes.length ? `<p class="muted">${waitingCards ? 'Your screenshots are waiting to be read. This takes about a minute.' : 'No 2K stats yet. Upload screenshots of your 2K Card stats page.'}</p>` : ''}
+      ${canEdit ? `<div class="card-tools">
+        <label class="promo-link btn-small file-btn">Upload stat cards<input type="file" id="cardFiles" accept="image/png,image/jpeg,image/webp" multiple></label>
+        <span class="muted small">Screenshots of your 2K Card stats page (Rec, City, Theater, Proving Grounds), one per mode. Keep the mode logo in the picture.</span>
+      </div>
+      <p class="msg" id="cardMsg" role="status"></p>
+      ${cards.cards.length ? `<ul class="card-list">${cards.cards.map(c => `<li><a href="/api/players/${pid}/cards/${c.id}/image" target="_blank" rel="noopener">Screenshot ${c.id}</a>
+        <span class="muted">${cardNote(c)}${c.signup ? ' · from sign-up' : ''}</span>
+        ${c.status === 'read' ? `<label class="card-mode-pick">Mode <select data-card-mode="${c.id}">${CARD_MODES.map(([v, n]) => `<option value="${v}" ${v === c.mode ? 'selected' : ''}>${n}</option>`).join('')}</select></label>` : ''}
+        <button class="link-btn" data-card-remove="${c.id}" aria-label="Remove screenshot ${c.id}">remove</button></li>`).join('')}</ul>` : ''}` : ''}
+    </section>`;
 
   // One league at a time: the one asked for, or the one with the most games.
   const played = d.leagues.filter(l => every.some(g => g.league_id === l.id));
@@ -833,6 +853,7 @@ player.after = async (el, id, query) => {
           <td><span class="wl ${g.won ? 'w' : 'l'}">${g.won ? 'W' : 'L'}</span> ${g.mine}–${g.theirs}</td><td>${teamLink(g.opp)}</td>
           <td class="num">${g.pts}</td><td class="num">${g.reb}</td><td class="num">${g.ast}</td><td class="num">${g.stl}</td><td class="num">${g.blk}</td>
           <td class="num">${g.tov}</td><td class="num">${g.pf}</td><td class="num">${g.fgm}/${g.fga}</td><td class="num">${g.tpm}/${g.tpa}</td><td class="num">${g.ftm}/${g.fta}</td></tr>`).join('')}</tbody></table>`)}`}
+    ${cardBox}
     ${past.length ? wrap(`<table class="data-table"><caption>Past seasons (per game)</caption>
       <thead><tr><th>Season</th><th>Team</th>${['GP', 'PTS', 'REB', 'AST', 'STL', 'BLK', 'TO', 'FG%', '3P%', 'FT%'].map(h => `<th class="num">${h}</th>`).join('')}</tr></thead>
       <tbody>${past.map(r => `<tr><td><a href="#history/${r.season_id}">${esc(r.season)}</a></td><td>${esc(r.team)}</td><td class="num">${r.gp}</td>
@@ -892,6 +913,46 @@ player.after = async (el, id, query) => {
       .catch(() => show('ARCHETYPE', build.name, build.basis));
   }
   if (!canEdit) return;
+
+  // Stat cards: sent as soon as files are picked (shrunk in the browser first). While any are
+  // waiting for the bot, the page looks again every 15 seconds.
+  if ($('#cardFiles', el)) {
+    const msg = $('#cardMsg', el);
+    $('#cardFiles', el).onchange = async e => {
+      const files = [...e.target.files].slice(0, 6);
+      if (!files.length) return;
+      setMsg(msg, 'Uploading…');
+      try {
+        const images = [];
+        for (const file of files) images.push((await shrink(file)).data);
+        await api(`/api/players/${id}/cards`, { method: 'POST', body: { images } });
+        await store.render();
+      } catch (err) {
+        setMsg(msg, err.message || 'That upload did not work.', 'error');
+      }
+    };
+    el.addEventListener('click', async e => {
+      const remove = e.target.closest('[data-card-remove]');
+      if (!remove) return;
+      try {
+        await api(`/api/players/${id}/cards/${remove.dataset.cardRemove}`, { method: 'DELETE' });
+        store.render();
+      } catch (err) {
+        setMsg(msg, err.message, 'error');
+      }
+    });
+    el.addEventListener('change', async e => {
+      const pick = e.target.closest('[data-card-mode]');
+      if (!pick) return;
+      try {
+        await api(`/api/players/${id}/cards/${pick.dataset.cardMode}`, { method: 'PATCH', body: { mode: pick.value } });
+        store.render();
+      } catch (err) {
+        setMsg(msg, err.message, 'error');
+      }
+    });
+    if (waitingCards) setTimeout(() => { if ($('#cardFiles', el)?.isConnected && location.hash.startsWith(`#player/${id}`)) store.render(); }, 15000);
+  }
 
   // Photo: saved as soon as a file is picked (shrunk to 640 px in the browser first).
   const photo = async (options, done) => {

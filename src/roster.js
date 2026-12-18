@@ -292,6 +292,8 @@ async function mergePlayers(t, from, to) {
     && (await t.run('UPDATE player_photos SET player_id = ? WHERE player_id = ?', to.id, from.id)).changes) {
     await t.run('UPDATE players SET photo_version = abs(photo_version) + 1 WHERE id = ?', to.id);
   }
+  // 2K stat cards (src/statcards.js); the table is there once that migration has run.
+  if ((await t.get("SELECT to_regclass('stat_cards') AS found")).found) await t.run('UPDATE stat_cards SET player_id = ? WHERE player_id = ?', to.id, from.id);
   // The saved AI name and scouting report were written from half the games: they are written again.
   await t.run('DELETE FROM player_archetypes WHERE player_id = ?', to.id);
   await t.run('DELETE FROM player_scouting WHERE player_id = ?', to.id);

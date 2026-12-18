@@ -80,7 +80,7 @@ export function signupForm(honey) {
 
 // A picture as a JPEG data URL small enough for the server: scaled down, then squeezed harder
 // until it fits.
-async function shrink(file) {
+export async function shrink(file) {
   const bitmap = await createImageBitmap(file);
   for (const [side, quality] of [[1600, 0.82], [1400, 0.7], [1200, 0.6], [1000, 0.5], [800, 0.45]]) {
     const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));

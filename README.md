@@ -484,6 +484,33 @@ in the server (or set `DRAFT_CHANNEL_ID`). To look at it with sample data and no
 a card per pick, a ping for the owners on the clock, and a recap. `/draft status` shows where
 the draft stands.
 
+## 2K stat cards
+
+Players' own 2K numbers on their profile, under **2K Stats · self-reported**, apart from the
+league's box score stats, one block per mode: Rec, City, Theater, Proving Grounds, Pro-Am. The
+numbers are read off screenshots of the game's **2K Card stats page** (one screenshot per mode):
+
+- the screenshots attached to a **sign-up** (they show on the profile once the sign-up is approved);
+- screenshots the profile's owner (or a commissioner) **uploads from the profile page** later.
+
+The Discord bot is the reader: every 20 seconds it reads waiting screenshots on its own machine
+(free, nothing is sent anywhere), about 7 seconds each. `src/ocr.js` enlarges and inverts the
+picture (sharp) and reads it with Tesseract; `src/statcards.js` finds the twelve stat boxes, has
+each number read five ways and keeps the reading most of them agree on (a number with no
+agreement is left out rather than guessed), and tells the mode from the logo: the words for The
+City and The Rec, the colours for The Theater and Proving Grounds. The overall, the build name
+and the streak boxes are ignored. The profile also shows per-game figures worked out from the
+totals and games played. Other layouts (label and number side by side, or in rows) are read
+with a general parser.
+
+Nobody checks a reading before it shows, so the owner and commissioners can change a card's mode
+or remove the card. A picture with no stats on it is marked "could not be read". Also:
+`bot/statcards.js`, `migrations/0030_stat_cards.sql`; `test/fixtures` has real screens the tests
+run the real reader on. To support a new screen, add its picture there and a case to the test.
+
+**It is off unless `STAT_CARDS=1`**: add it to the Vercel project (the profile section and the
+upload button) and to `.env` (the bot reads), then restart the bot.
+
 ## Player sign-up
 
 The Registration page's **Player Sign-up** form: Premier League or G-League (with a note on the

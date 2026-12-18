@@ -1412,3 +1412,15 @@ table.board { border-collapse: separate; border-spacing: 5px; width: auto; min-w
 #nav a.nav-cta { color: var(--cyan); font-weight: 800; }
 #nav a.nav-cta:hover, #nav a.nav-cta.active { color: #fff; }
 .reg-other { margin-top: 18px; }
+
+/* 2K stat cards on a profile: read from the player's own screenshots, kept apart from league stats. */
+.k2-stats { margin: 28px 0; padding: 20px 22px; border: 1px dashed var(--line); border-radius: 14px; }
+.k2-stats .section-head { margin-bottom: 6px; align-items: center; justify-content: flex-start; }
+.card-mode { margin: 18px 0 0; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; color: var(--ice); }
+.card-tiles { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); margin: 10px 0 4px; }
+.card-tiles .stat strong { font-size: 30px; overflow-wrap: anywhere; }
+.card-tools { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-top: 18px; }
+.card-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 13.5px; }
+.card-list li { display: flex; gap: 6px 12px; flex-wrap: wrap; align-items: baseline; }
+.card-mode-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.card-mode-pick select { padding: 2px 6px; font-size: 12.5px; }

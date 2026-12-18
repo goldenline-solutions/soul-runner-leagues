@@ -795,7 +795,30 @@ CREATE TABLE IF NOT EXISTS registration_images (
 ALTER TABLE registrations ADD COLUMN IF NOT EXISTS announced BOOLEAN NOT NULL DEFAULT FALSE;
 UPDATE registrations SET announced = TRUE;
 
-INSERT INTO _migrations (name) VALUES ('0001_init.sql'), ('0002_screenshots.sql'), ('0003_team_logos.sql'), ('0004_scrim_queue.sql'), ('0005_scrim_box_scores.sql'), ('0006_solo_queue.sql'), ('0007_solo_box_scores.sql'), ('0008_roster_management.sql'), ('0009_team_staff.sql'), ('0010_free_agent_removed.sql'), ('0011_roster_moves_posted.sql'), ('0012_staff_moves.sql'), ('0013_profile_claims.sql'), ('0014_profile_claim_requests.sql'), ('0015_player_aliases.sql'), ('0016_g_league.sql'), ('0017_player_photos.sql'), ('0018_player_archetypes.sql'), ('0019_player_scouting.sql'), ('0020_user_roles.sql'), ('0021_game_news.sql'), ('0022_scheduling.sql'), ('0023_past_seasons.sql'), ('0024_draft.sql'), ('0025_player_positions.sql'), ('0026_team_changes.sql'), ('0027_past_season_summaries.sql'), ('0028_signup_images.sql'), ('0029_signup_announced.sql');
+-- ===== 0030_stat_cards.sql =====
+-- Stat cards (src/statcards.js): screenshots of a player's own 2K stat cards (Rec, City...), read
+-- by the bot with OCR. Each row is one screenshot and what was read from it. A card from a
+-- sign-up points at its picture in registration_images; a card uploaded from a profile carries
+-- its own picture. player_id is empty until the sign-up is approved. These numbers are shown on
+-- the player's profile under their own heading, apart from league stats.
+CREATE TABLE IF NOT EXISTS stat_cards (
+  id SERIAL PRIMARY KEY,
+  player_id INTEGER REFERENCES players(id) ON DELETE CASCADE,
+  registration_id INTEGER REFERENCES registrations(id) ON DELETE CASCADE,
+  seq INTEGER NOT NULL DEFAULT 0,          -- which screenshot of the sign-up
+  mime TEXT NOT NULL DEFAULT '',
+  image BYTEA,                             -- profile uploads only
+  status TEXT NOT NULL DEFAULT 'waiting',  -- waiting, read, unreadable
+  mode TEXT NOT NULL DEFAULT '',           -- rec, city, proam, or '' when the card does not say
+  stats TEXT NOT NULL DEFAULT '[]',        -- JSON: [{ "label": "PPG", "value": "21.4" }, ...]
+  text TEXT NOT NULL DEFAULT '',           -- everything the reader saw, for checking a wrong read
+  created_at TEXT NOT NULL DEFAULT to_char(timezone('utc', now()), 'YYYY-MM-DD HH24:MI:SS'),
+  read_at TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS stat_cards_signup ON stat_cards (registration_id, seq) WHERE registration_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS stat_cards_player ON stat_cards (player_id);
+
+INSERT INTO _migrations (name) VALUES ('0001_init.sql'), ('0002_screenshots.sql'), ('0003_team_logos.sql'), ('0004_scrim_queue.sql'), ('0005_scrim_box_scores.sql'), ('0006_solo_queue.sql'), ('0007_solo_box_scores.sql'), ('0008_roster_management.sql'), ('0009_team_staff.sql'), ('0010_free_agent_removed.sql'), ('0011_roster_moves_posted.sql'), ('0012_staff_moves.sql'), ('0013_profile_claims.sql'), ('0014_profile_claim_requests.sql'), ('0015_player_aliases.sql'), ('0016_g_league.sql'), ('0017_player_photos.sql'), ('0018_player_archetypes.sql'), ('0019_player_scouting.sql'), ('0020_user_roles.sql'), ('0021_game_news.sql'), ('0022_scheduling.sql'), ('0023_past_seasons.sql'), ('0024_draft.sql'), ('0025_player_positions.sql'), ('0026_team_changes.sql'), ('0027_past_season_summaries.sql'), ('0028_signup_images.sql'), ('0029_signup_announced.sql'), ('0030_stat_cards.sql');
 
 -- ===== Season 1 data =====
 INSERT INTO leagues (id, name, season_name, blurb, sort) VALUES
