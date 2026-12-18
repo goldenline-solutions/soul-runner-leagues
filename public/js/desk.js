@@ -43,7 +43,8 @@ export function desk() {
     <section class="registration-section"><h3>Registrations</h3>
       <div class="toolbar"><label>Show <select data-reg-filter>
         ${['new', 'approved', 'archived', 'all'].map(f => `<option value="${f}" ${f === filter ? 'selected' : ''}>${f[0].toUpperCase() + f.slice(1)}</option>`).join('')}
-      </select></label></div>
+      </select></label> <button type="button" class="btn-small" id="regApproveAll" hidden></button></div>
+      <p class="msg" id="regMsg" role="status"></p>
       <div id="regList" class="reg-list"><p class="muted">Loading…</p></div>
     </section>
 
@@ -135,6 +136,19 @@ desk.after = async el => {
   });
   el.addEventListener('click', async e => {
     const t = e.target;
+    if (t.id === 'regApproveAll') {
+      if (!confirm(`Approve all ${t.dataset.n} new player registrations? Each player is added to the league's players.`)) return;
+      t.disabled = true;
+      try {
+        const done = await api('/api/admin/registrations/approve-players', { method: 'POST' });
+        await store.refresh();
+        setMsg($('#regMsg', document), `Approved ${done.approved} player registration${done.approved === 1 ? '' : 's'}.`, 'ok');
+      } catch (err) {
+        t.disabled = false;
+        setMsg($('#regMsg', el), err.message, 'error');
+      }
+      return;
+    }
     const status = t.closest('[data-reg-status]');
     if (status) {
       await api(`/api/admin/registrations/${status.dataset.id}`, { method: 'PATCH', body: { status: status.dataset.regStatus } });
@@ -206,7 +220,13 @@ async function loadClaims(el) {
 }
 
 async function loadRegistrations(el) {
-  const list = (await api('/api/admin/registrations')).filter(r => filter === 'all' || r.status === filter);
+  const every = await api('/api/admin/registrations');
+  const list = every.filter(r => filter === 'all' || r.status === filter);
+  // One button for the whole pile of new player registrations (two or more).
+  const waiting = every.filter(r => r.kind === 'player' && r.status === 'new').length, all = $('#regApproveAll', el);
+  all.hidden = waiting < 2;
+  all.dataset.n = waiting;
+  all.textContent = `Approve all ${waiting} new players`;
   $('#regList', el).innerHTML = list.length ? list.map(r => {
     const d = r.data;
     const signup = d.form === 'signup';

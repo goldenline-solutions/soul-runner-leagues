@@ -279,6 +279,14 @@ export async function setRegistrationStatus(db, id, status) {
   });
 }
 
+// Approves every new player registration in one go, oldest first, each exactly as the
+// Approve button does. Team and sponsor registrations are left for the commissioner to read.
+export async function approveNewPlayers(db) {
+  const rows = await db.all("SELECT id FROM registrations WHERE kind = 'player' AND status = 'new' ORDER BY id");
+  for (const r of rows) await setRegistrationStatus(db, r.id, 'approved');
+  return { ok: true, approved: rows.length };
+}
+
 // Saves a game and reports which players were added to rosters.
 export async function recordGame(db, body, gameId = null) {
   let roster = { added: [], full: [] };

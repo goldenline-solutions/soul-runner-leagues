@@ -97,6 +97,7 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
 
     ['GET', /^\/api\/admin\/registrations$/, () => api.listRegistrations(db, { signup: signups }), { admin: true }],
     ['GET', /^\/api\/admin\/registrations\/(\d+)\/images\/(\d+)$/, ctx => signup.readSignupImage(db, id(ctx.params[0]), id(ctx.params[1])), { admin: true, raw: true }],
+    ['POST', /^\/api\/admin\/registrations\/approve-players$/, () => api.approveNewPlayers(db), { admin: true }],
     ['PATCH', /^\/api\/admin\/registrations\/(\d+)$/, ctx => api.setRegistrationStatus(db, id(ctx.params[0]), ctx.body.status), { admin: true }],
     ['PUT', /^\/api\/admin\/teams\/(\d+)$/, ctx => api.updateTeam(db, id(ctx.params[0]), ctx.body), { admin: true }],
     ['POST', /^\/api\/admin\/teams\/(\d+)\/free-agency$/, ctx => api.sendToFreeAgency(db, id(ctx.params[0]), id(ctx.body.player_id)), { admin: true }],

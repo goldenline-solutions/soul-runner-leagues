@@ -97,6 +97,15 @@ test('the site: off without SIGNUP=1; on, a sign-up reaches the commissioner wit
     assert.equal((await db.get('SELECT positions FROM players WHERE id = ?', player.id)).positions, 'PG,SG');
     assert.equal((await db.get('SELECT tz FROM player_availability WHERE player_id = ?', player.id)).tz, 'America/Chicago');
 
+    // Approve all: every new player registration at once; sponsors are left alone.
+    await call('POST', '/api/register', { body: good({ discordTag: 'bulk1', images: [] }) });
+    await call('POST', '/api/register', { body: good({ discordTag: 'bulk2', images: [] }) });
+    await call('POST', '/api/register', { body: { kind: 'sponsor', name: 'Waits', email: 'w@b.co', description: 'Hats' } });
+    assert.equal((await call('POST', '/api/admin/registrations/approve-players')).status, 401);
+    assert.deepEqual((await call('POST', '/api/admin/registrations/approve-players', { admin: true })).json, { ok: true, approved: 2 });
+    assert.equal((await db.get("SELECT COUNT(*)::int AS n FROM players WHERE discord_tag IN ('bulk1', 'bulk2')")).n, 2);
+    assert.equal((await db.get("SELECT status FROM registrations WHERE kind = 'sponsor'")).status, 'new');
+
     // The old forms still work next to it.
     assert.equal((await call('POST', '/api/register', { body: { kind: 'sponsor', name: 'Acme', email: 'a@b.co', description: 'Shoes' } })).status, 200);
   } finally {
