@@ -91,4 +91,63 @@ export async function applySignup(t, playerId, data) {
   await t.run('INSERT INTO player_availability (player_id, tz, weekly) VALUES (?, ?, ?) ON CONFLICT (player_id) DO NOTHING', playerId, data.tz, data.weekly);
   // And they are in the draft pool (src/draft.js) without having to declare.
   await declareSignup(t, playerId);
+  await linkSignup(t, playerId, data.discordId);
+}
+
+// Links the player record to the Discord account the bot found for the tag they typed
+// (bot/signup.js), like an approved profile claim: the move log row has the bot give them their
+// roles. Nothing happens when the record or the account is already linked to something.
+async function linkSignup(t, playerId, discordId) {
+  if (!discordId) return false;
+  const taken = await t.get('SELECT id FROM players WHERE discord_id = ? OR (id = ? AND discord_id IS NOT NULL) LIMIT 1', String(discordId), playerId);
+  if (taken) return false;
+  await t.run('UPDATE players SET discord_id = ? WHERE id = ?', String(discordId), playerId);
+  await t.run("INSERT INTO roster_moves (player_id, discord_id, action, source) VALUES (?, ?, 'claim', 'site')", playerId, String(discordId));
+  return true;
+}
+
+// The bot looked up a sign-up's Discord account ('' when the server has nobody by that name).
+// A sign-up approved before the bot got to it is linked now.
+export function saveSignupDiscord(db, registrationId, discordId) {
+  return db.tx(async t => {
+    const reg = await t.get('SELECT data, status FROM registrations WHERE id = ?', registrationId);
+    if (!reg) return;
+    const data = { ...JSON.parse(reg.data), discordId: String(discordId ?? '') };
+    await t.run('UPDATE registrations SET data = ? WHERE id = ?', JSON.stringify(data), registrationId);
+    if (reg.status !== 'approved' || !data.discordId) return;
+    const player = await t.get('SELECT id FROM players WHERE lower(discord_tag) = lower(?)', data.discordTag);
+    if (player) await linkSignup(t, player.id, data.discordId);
+  });
+}
+
+// ---------- the Discord post (bot/signup.js) ----------
+
+// Sign-ups the bot has not posted yet, oldest first. Other registrations are never posted.
+export async function signupsToAnnounce(db) {
+  const rows = await db.all("SELECT id, data FROM registrations WHERE kind = 'player' AND NOT announced ORDER BY id");
+  return rows.map(r => ({ id: r.id, ...JSON.parse(r.data) })).filter(r => r.form === 'signup');
+}
+export const markSignupAnnounced = (db, id) => db.run('UPDATE registrations SET announced = TRUE WHERE id = ?', id);
+
+// ---------- starting over (scripts/clear-player-links.js) ----------
+
+// What clearPlayerLinks removes, so it can be saved to a file first.
+export async function playerLinks(db) {
+  return {
+    players: await db.all('SELECT id, discord_tag, discord_id FROM players WHERE discord_id IS NOT NULL ORDER BY id'),
+    player_availability: await db.all('SELECT * FROM player_availability ORDER BY player_id'),
+    availability_overrides: await db.all('SELECT * FROM availability_overrides'),
+    profile_claims: await db.all('SELECT * FROM profile_claims ORDER BY id'),
+  };
+}
+
+// Unlinks every player record from its Discord account and deletes every player's saved
+// availability and profile claims. Players, rosters, stats and team owners are not touched.
+export function clearPlayerLinks(db) {
+  return db.tx(async t => {
+    await t.run('DELETE FROM availability_overrides');
+    await t.run('DELETE FROM player_availability');
+    await t.run('DELETE FROM profile_claims');
+    await t.run('UPDATE players SET discord_id = NULL WHERE discord_id IS NOT NULL');
+  });
 }

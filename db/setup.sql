@@ -789,7 +789,13 @@ CREATE TABLE IF NOT EXISTS registration_images (
   PRIMARY KEY (registration_id, seq)
 );
 
-INSERT INTO _migrations (name) VALUES ('0001_init.sql'), ('0002_screenshots.sql'), ('0003_team_logos.sql'), ('0004_scrim_queue.sql'), ('0005_scrim_box_scores.sql'), ('0006_solo_queue.sql'), ('0007_solo_box_scores.sql'), ('0008_roster_management.sql'), ('0009_team_staff.sql'), ('0010_free_agent_removed.sql'), ('0011_roster_moves_posted.sql'), ('0012_staff_moves.sql'), ('0013_profile_claims.sql'), ('0014_profile_claim_requests.sql'), ('0015_player_aliases.sql'), ('0016_g_league.sql'), ('0017_player_photos.sql'), ('0018_player_archetypes.sql'), ('0019_player_scouting.sql'), ('0020_user_roles.sql'), ('0021_game_news.sql'), ('0022_scheduling.sql'), ('0023_past_seasons.sql'), ('0024_draft.sql'), ('0025_player_positions.sql'), ('0026_team_changes.sql'), ('0027_past_season_summaries.sql'), ('0028_signup_images.sql');
+-- ===== 0029_signup_announced.sql =====
+-- Player sign-ups are posted in a Discord channel by the bot (bot/signup.js): this says which
+-- ones it has posted. Everything sent in before this column existed counts as posted.
+ALTER TABLE registrations ADD COLUMN IF NOT EXISTS announced BOOLEAN NOT NULL DEFAULT FALSE;
+UPDATE registrations SET announced = TRUE;
+
+INSERT INTO _migrations (name) VALUES ('0001_init.sql'), ('0002_screenshots.sql'), ('0003_team_logos.sql'), ('0004_scrim_queue.sql'), ('0005_scrim_box_scores.sql'), ('0006_solo_queue.sql'), ('0007_solo_box_scores.sql'), ('0008_roster_management.sql'), ('0009_team_staff.sql'), ('0010_free_agent_removed.sql'), ('0011_roster_moves_posted.sql'), ('0012_staff_moves.sql'), ('0013_profile_claims.sql'), ('0014_profile_claim_requests.sql'), ('0015_player_aliases.sql'), ('0016_g_league.sql'), ('0017_player_photos.sql'), ('0018_player_archetypes.sql'), ('0019_player_scouting.sql'), ('0020_user_roles.sql'), ('0021_game_news.sql'), ('0022_scheduling.sql'), ('0023_past_seasons.sql'), ('0024_draft.sql'), ('0025_player_positions.sql'), ('0026_team_changes.sql'), ('0027_past_season_summaries.sql'), ('0028_signup_images.sql'), ('0029_signup_announced.sql');
 
 -- ===== Season 1 data =====
 INSERT INTO leagues (id, name, season_name, blurb, sort) VALUES

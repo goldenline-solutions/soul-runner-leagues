@@ -493,7 +493,15 @@ screenshots. Code: `src/signup.js` (rules), `public/js/signup.js` (the form),
 `migrations/0028_signup_images.sql`.
 
 **It is off unless `SIGNUP=1`**; without it the page keeps the old free agent form. To turn it
-on for the league: add `SIGNUP=1` to the Vercel project (the bot does not use it).
+on for the league: add `SIGNUP=1` to the Vercel project and to `.env`, restart the bot, and run
+`/signup setup channel:#channel` in Discord (or set `SIGNUP_CHANNEL_ID`).
+
+- **Discord:** the bot posts each new sign-up in that channel (`bot/signup.js`): the player's
+  Discord account, positions and who referred them. The rest stays in the Commissioner's Desk.
+  Approving a sign-up links the player record to the account the bot found for the typed tag.
+- **Starting over:** `node scripts/clear-player-links.js` shows how many Discord links, saved
+  weeks and profile claims players have; with `--yes` it saves them to `backups/` and removes
+  them, so everyone comes back in through this form. Players, rosters, stats and team owners stay.
 
 - A sign-up lands in the Commissioner's Desk under **Registrations** with its screenshots; only
   commissioners can open them. **Approve** adds the player to the league's players and copies

@@ -211,7 +211,7 @@ async function loadRegistrations(el) {
     const d = r.data;
     const signup = d.form === 'signup';
     const shown = signup
-      ? [['League', LEAGUE_LABELS[d.league] || d.league], ['Discord', d.discordTag], ['Positions', d.positions], ['About', d.blurb],
+      ? [['League', LEAGUE_LABELS[d.league] || d.league], ['Discord', d.discordId ? `${d.discordTag} (account found: approving links it)` : d.discordTag], ['Positions', d.positions], ['About', d.blurb],
         ['Referred by', d.referral || '—'], ['Usually free', `${weekSummary(d.weekly)} (${d.tz})`]]
       : Object.entries(d).filter(([k]) => k !== 'roster').map(([k, v]) => [LABELS[k] || k, v]);
     const fields = shown.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
