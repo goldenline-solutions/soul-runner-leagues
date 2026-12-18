@@ -197,6 +197,32 @@ const when = (v, label, now) => {
   return d.toISOString();
 };
 
+// ---------- approved sign-ups (src/signup.js) are in the pool without declaring ----------
+// They count as declared: only while they have no team, and they can still take their name out.
+
+const DECLARE = `INSERT INTO draft_entries (draft_id, player_id, kind) VALUES (?, ?, 'declared') ON CONFLICT (draft_id, player_id) DO NOTHING`;
+
+// A sign-up was just approved: put its player into the draft that is being set up, if there is one.
+export async function declareSignup(t, playerId, now = new Date()) {
+  await t.get(LOCK);
+  const d = await currentDraft(t);
+  if (!d || !entriesOpen(d, now)) return false;
+  await t.run(DECLARE, d.id, playerId);
+  await t.run('UPDATE drafts SET rev = rev + 1 WHERE id = ?', d.id);
+  return true;
+}
+
+// A new draft starts with every sign-up approved since the draft before it ended.
+async function declareSignups(t, d, previous) {
+  const since = previous?.completed_at ? ms(previous.completed_at) : 0;
+  for (const r of await t.all("SELECT data, created_at FROM registrations WHERE kind = 'player' AND status = 'approved' ORDER BY id")) {
+    const data = JSON.parse(r.data);
+    if (data.form !== 'signup' || Date.parse(`${r.created_at.replace(' ', 'T')}Z`) < since) continue;
+    const player = await t.get('SELECT id FROM players WHERE lower(discord_tag) = lower(?)', data.discordTag);
+    if (player) await t.run(DECLARE, d.id, player.id);
+  }
+}
+
 export async function createDraft(db, body = {}, { now = new Date() } = {}) {
   return db.tx(async t => {
     await t.get(LOCK);
@@ -204,6 +230,7 @@ export async function createDraft(db, body = {}, { now = new Date() } = {}) {
     if (d && d.status !== 'complete') throw new UserError('There is already a draft. Delete it first, or finish it.', 409);
     const order = (await t.all('SELECT id FROM teams WHERE league_id = ? ORDER BY name', DRAFT_LEAGUE)).map(x => x.id);
     await t.run('INSERT INTO drafts (pick_order) VALUES (?)', JSON.stringify(order));
+    await declareSignups(t, await currentDraft(t), d);
     return Object.keys(body).length ? applySettings(t, await currentDraft(t), body, now) : currentDraft(t);
   });
 }

@@ -614,6 +614,39 @@ caption { text-align: left; caption-side: top; padding: 0 0 10px; font-family: v
 .reg-card dt { color: var(--muted); }
 .reg-card dd { margin: 0; overflow-wrap: anywhere; color: var(--text-2); }
 .reg-card .btn-small { margin-left: 10px; }
+.reg-shots { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.reg-shots img { display: block; width: 132px; height: 84px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line-2); }
+.reg-shots a:hover img, .reg-shots a:focus-visible img { border-color: var(--ice); }
+
+/* player sign-up (public/js/signup.js) */
+.signup-block { margin: 0 0 26px; padding: 0; border: 0; min-width: 0; }
+.signup-block > legend { padding: 0; margin-bottom: 12px; font-size: 16px; font-weight: 700; color: #fff; }
+.league-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 14px; }
+.signup-league { position: relative; display: block; cursor: pointer; }
+.signup-league input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.signup-league-body { display: grid; align-content: start; gap: 8px; height: 100%; padding: 18px 20px; border-radius: 14px; border: 1px solid var(--line-2); background: rgba(112, 234, 255, .03); color: var(--text-2); font-size: 14px; line-height: 1.5; box-sizing: border-box; }
+.signup-league-body strong { font-size: 20px; color: #fff; }
+.signup-league:hover .signup-league-body { border-color: var(--ice); }
+.signup-league input:checked + .signup-league-body { border-color: var(--cyan); background: rgba(0, 207, 255, .1); box-shadow: 0 0 0 1px var(--cyan) inset; }
+.signup-league input:focus-visible + .signup-league-body { outline: 2px solid #fff; outline-offset: 2px; }
+.league-note { padding-top: 8px; border-top: 1px solid var(--line-2); font-size: 13px; color: var(--muted); }
+.league-note b { color: var(--warn, #ffcf7a); }
+.pos-pick { display: flex; flex-wrap: nowrap; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; align-content: start; }
+.pos-pick legend { padding: 0; margin-bottom: 7px; color: var(--text-2); font-size: 13px; font-weight: 600; }
+.pos-pick label { position: relative; cursor: pointer; flex: 1 1 0; min-width: 0; }
+.pos-pick input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.pos-pick label span { display: block; padding: 9px 4px; border-radius: 10px; border: 1px solid var(--line-2); text-align: center; font-weight: 700; color: var(--text-2); }
+.pos-pick label:hover span { border-color: var(--ice); color: #fff; }
+.pos-pick input:checked + span { background: var(--cyan); border-color: transparent; color: var(--ink); }
+.pos-pick input:focus-visible + span { outline: 2px solid #fff; outline-offset: 2px; }
+.shot-drop { display: block; padding: 22px; border-radius: 14px; border: 1px dashed var(--line-2); text-align: center; color: var(--text-2); cursor: pointer; }
+.shot-drop:hover, .shot-drop.over { border-color: var(--ice); background: rgba(112, 234, 255, .05); }
+.shot-drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.shot-drop:focus-within { outline: 2px solid #fff; outline-offset: 2px; }
+.shot-drop b { color: var(--ice); }
+.shot-list { display: flex; flex-wrap: wrap; gap: 12px; margin: 14px 0 0; padding: 0; list-style: none; }
+.shot-list li { display: grid; gap: 6px; justify-items: center; }
+.shot-list img { display: block; width: 148px; height: 94px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line-2); }
 
 /* ---------- news ---------- */
 /* League Rules page (text pasted from Discord) */
@@ -1374,3 +1407,8 @@ table.board { border-collapse: separate; border-spacing: 5px; width: auto; min-w
   .reveal-body > *, .reveal-team, .reveal-player { animation: none; opacity: 1; }
   .draft-reveal::after { animation: none; }
 }
+
+/* The way in for new players stands out in the menu; the other forms are a quiet link under it. */
+#nav a.nav-cta { color: var(--cyan); font-weight: 800; }
+#nav a.nav-cta:hover, #nav a.nav-cta.active { color: #fff; }
+.reg-other { margin-top: 18px; }

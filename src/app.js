@@ -12,6 +12,7 @@ import { discordOAuth } from './discord-oauth.js';
 import * as schedule from './schedule.js';
 import * as past from './pastseason.js';
 import * as draft from './draft.js';
+import * as signup from './signup.js';
 
 export const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
@@ -41,6 +42,8 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
   const scheduling = schedule.schedulingOn(env), tz = schedule.leagueTz(env);
   // The draft (src/draft.js) is off unless DRAFT=1.
   const drafting = draft.draftOn(env);
+  // Player sign-up (src/signup.js) is off unless SIGNUP=1.
+  const signups = signup.signupOn(env);
 
   // [method, pattern, handler, options]. Handlers receive ctx and return JSON-able data.
   const routes = [
@@ -49,7 +52,7 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
       return api.bootstrap(db, {
         admin: ctx.admin, userId: auth.userId(ctx.cookies), discordLogin: discord.enabled,
         roleTeams: access.teams, roleLogin: discord.roles, adminVia: ctx.adminVia, rolesExpired: access.expired,
-        scheduling: scheduling ? { tz, staffTeams: access.staffTeams } : null, drafting,
+        scheduling: scheduling ? { tz, staffTeams: access.staffTeams } : null, drafting, signup: signups,
       });
     }],
     ['GET', /^\/api\/games\/(\d+)$/, ctx => api.gameDetail(db, id(ctx.params[0]))],
@@ -66,9 +69,12 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
     ['POST', /^\/api\/register$/, async ctx => {
       if (ctx.body.website) return { ok: true }; // honeypot field: bots fill it, people never see it
       if (!(await api.rateLimit(db, `register:${ctx.ip}`, 20, 3600))) throw new UserError('Too many submissions. Try again later.', 429);
-      await api.register(db, ctx.body);
+      if (ctx.body.kind === 'signup') {
+        if (!signups) throw new UserError('Player sign-up is not turned on for this site.', 404);
+        await signup.saveSignup(db, ctx.body);
+      } else await api.register(db, ctx.body);
       return { ok: true };
-    }],
+    }, { maxBody: signup.BODY_MAX_BYTES }],
 
     ['POST', /^\/api\/login$/, async ctx => {
       if (!auth.enabled) throw new UserError('Commissioner login is not set up on this server.', 503);
@@ -82,7 +88,8 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
       return { admin: false };
     }],
 
-    ['GET', /^\/api\/admin\/registrations$/, () => api.listRegistrations(db), { admin: true }],
+    ['GET', /^\/api\/admin\/registrations$/, () => api.listRegistrations(db, { signup: signups }), { admin: true }],
+    ['GET', /^\/api\/admin\/registrations\/(\d+)\/images\/(\d+)$/, ctx => signup.readSignupImage(db, id(ctx.params[0]), id(ctx.params[1])), { admin: true, raw: true }],
     ['PATCH', /^\/api\/admin\/registrations\/(\d+)$/, ctx => api.setRegistrationStatus(db, id(ctx.params[0]), ctx.body.status), { admin: true }],
     ['PUT', /^\/api\/admin\/teams\/(\d+)$/, ctx => api.updateTeam(db, id(ctx.params[0]), ctx.body), { admin: true }],
     ['POST', /^\/api\/admin\/teams\/(\d+)\/free-agency$/, ctx => api.sendToFreeAgency(db, id(ctx.params[0]), id(ctx.body.player_id)), { admin: true }],

@@ -37,7 +37,9 @@ const PAGES = [
   ['news', "Tyreek's Desk: News and Notes", v.news, { nav: "Tyreek's Desk" }],
   ['rules', 'League Rules', v.rules, { nav: 'Rules' }],
   ['sponsors', 'Sponsors', v.sponsors],
-  ['players', 'Registration', v.registration],
+  ['players', 'Player Registration', v.registration, { nav: 'Register to Play', cta: true }],
+  // Team owner and sponsor forms: a page of its own, linked from the footer only.
+  ['partners', 'Team & Sponsor Registration', v.partners, { footer: true }],
   ['game', 'Upload Results', scorer, { staff: true }],
   ['desk', "Commissioner's Desk", desk, { admin: true }],
 ];
@@ -65,12 +67,12 @@ function renderNav(active) {
   const current = PAGES.find(p => p[0] === active)?.[3]?.under || HIDDEN_UNDER[active] || active;
   const link = ([id, label, , opt = {}], cls = '') => {
     const on = id === current;
-    return `<a href="#${id}" class="${cls}${on ? ' active' : ''}" ${on ? 'aria-current="page"' : ''}>${esc(opt.nav || label)}</a>`;
+    return `<a href="#${id}" class="${cls}${opt.cta ? ' nav-cta' : ''}${on ? ' active' : ''}" ${on ? 'aria-current="page"' : ''}>${esc(opt.nav || label)}</a>`;
   };
   const isStaff = p => p[3]?.admin || p[3]?.staff;
   const shown = p => !p[3]?.under && (!p[3]?.when || p[3].when());
   // Commissioner links sit in the top bar on wide screens and at the end of the nav row on phones.
-  $('#nav').innerHTML = PAGES.filter(p => shown(p) && !isStaff(p)).map(p => link(p)).join('')
+  $('#nav').innerHTML = PAGES.filter(p => shown(p) && !isStaff(p) && !p[3]?.footer).map(p => link(p)).join('')
     + (admin ? PAGES.filter(isStaff).map(p => link(p, 'staff-nav')).join('') : '') + discordButton('staff-nav');
   // Same links at the bottom of every page, so nobody has to scroll back up to change pages.
   $('#footerNav').innerHTML = PAGES.filter(p => shown(p) && (!isStaff(p) || admin))

@@ -8,6 +8,22 @@ const LABELS = {
   threePtShootingPercent: '3-pt %', crewName: 'Crew', type: 'Type', name: 'Name', email: 'E-mail', phone: 'Phone', description: 'Description',
 };
 const KIND_LABELS = { player: 'FREE AGENT', owner: 'OWNER', sponsor: 'SPONSOR' };
+const LEAGUE_LABELS = { premier: 'Premier League', gleague: 'G-League' };
+// A sign-up's weekly grid (168 hours, Sunday first) in words: "Mon 7 PM–12 AM · Sat 2 PM–6 PM".
+function weekSummary(weekly) {
+  const hour = h => `${h % 12 || 12} ${h % 24 < 12 ? 'AM' : 'PM'}`;
+  const days = [1, 2, 3, 4, 5, 6, 0].map(d => {
+    const spans = [];
+    for (let h = 0; h < 24; h++) {
+      if (weekly[d * 24 + h] !== '1') continue;
+      const from = h;
+      while (h < 24 && weekly[d * 24 + h] === '1') h++;
+      spans.push(`${hour(from)}–${hour(h)}`);
+    }
+    return spans.length ? `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]} ${spans.join(', ')}` : '';
+  }).filter(Boolean);
+  return days.join(' · ') || 'No hours marked';
+}
 const SEEDS = { 1: [1, 8], 2: [4, 5], 3: [2, 7], 4: [3, 6] };
 let filter = 'new';
 let pastDoc = null;   // the season file chosen on this page, waiting for "Import"
@@ -193,12 +209,20 @@ async function loadRegistrations(el) {
   const list = (await api('/api/admin/registrations')).filter(r => filter === 'all' || r.status === filter);
   $('#regList', el).innerHTML = list.length ? list.map(r => {
     const d = r.data;
-    const fields = Object.entries(d).filter(([k]) => k !== 'roster')
-      .map(([k, v]) => `<dt>${esc(LABELS[k] || k)}</dt><dd>${esc(v)}</dd>`).join('');
+    const signup = d.form === 'signup';
+    const shown = signup
+      ? [['League', LEAGUE_LABELS[d.league] || d.league], ['Discord', d.discordTag], ['Positions', d.positions], ['About', d.blurb],
+        ['Referred by', d.referral || '—'], ['Usually free', `${weekSummary(d.weekly)} (${d.tz})`]]
+      : Object.entries(d).filter(([k]) => k !== 'roster').map(([k, v]) => [LABELS[k] || k, v]);
+    const fields = shown.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('');
+    const shots = r.images ? `<div class="reg-shots">${Array.from({ length: r.images }, (_, i) => {
+      const src = `/api/admin/registrations/${r.id}/images/${i + 1}`;
+      return `<a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="Stats screenshot ${i + 1} from ${esc(d.discordTag)}" loading="lazy"></a>`;
+    }).join('')}</div>` : '';
     const roster = d.roster?.filter(x => x.discordTag).map(x => `${x.slot}: ${x.discordTag}${x.positions ? ` (${x.positions})` : ''}`).join(' · ');
     return `<article class="reg-card">
-      <span class="badge">${esc(KIND_LABELS[r.kind] || r.kind.toUpperCase())}</span> <span class="muted small">${esc(r.created_at)} · ${esc(r.status)}</span>
-      <dl>${fields}${roster ? `<dt>Roster</dt><dd>${esc(roster)}</dd>` : ''}</dl>
+      <span class="badge">${esc(signup ? 'PLAYER SIGN-UP' : KIND_LABELS[r.kind] || r.kind.toUpperCase())}</span> <span class="muted small">${esc(r.created_at)} · ${esc(r.status)}</span>
+      <dl>${fields}${roster ? `<dt>Roster</dt><dd>${esc(roster)}</dd>` : ''}</dl>${shots}
       ${r.status !== 'approved' ? `<button class="btn-small" data-reg-status="approved" data-id="${r.id}">${r.kind === 'player' ? 'Approve · add to league players' : 'Mark handled'}</button>` : ''}
       ${r.status !== 'archived' ? `<button class="btn-ghost btn-small" data-reg-status="archived" data-id="${r.id}">Archive</button>` : ''}
     </article>`;

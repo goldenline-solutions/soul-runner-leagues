@@ -484,6 +484,27 @@ in the server (or set `DRAFT_CHANNEL_ID`). To look at it with sample data and no
 a card per pick, a ping for the owners on the clock, and a recap. `/draft status` shows where
 the draft stands.
 
+## Player sign-up
+
+The Registration page's **Player Sign-up** form: Premier League or G-League (with a note on the
+time each takes), Discord tag, preferred positions, a short blurb, who referred them, the hours
+they can usually play (the Scheduling page's weekly grid, required), and up to six stats
+screenshots. Code: `src/signup.js` (rules), `public/js/signup.js` (the form),
+`migrations/0028_signup_images.sql`.
+
+**It is off unless `SIGNUP=1`**; without it the page keeps the old free agent form. To turn it
+on for the league: add `SIGNUP=1` to the Vercel project (the bot does not use it).
+
+- A sign-up lands in the Commissioner's Desk under **Registrations** with its screenshots; only
+  commissioners can open them. **Approve** adds the player to the league's players and copies
+  their positions and weekly hours onto that record when it has none yet.
+- An approved sign-up is also in the draft pool, as if the player had declared: in the draft being
+  set up (until its deadline), and in the next draft created. A player on a team is never in the
+  pool, and anyone can still be taken out of it.
+- The page shrinks each screenshot to under 450 KB before sending, so six fit in one request
+  (Vercel refuses anything over 4.5 MB). They are stored in the database (`registration_images`).
+- The wording on the two league cards is in `public/js/signup.js`.
+
 ## Scheduling
 
 Players say when they can play, a team's owners and captains see the times that suit both

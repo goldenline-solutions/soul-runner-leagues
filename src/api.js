@@ -4,6 +4,7 @@ import { STAT_KEYS, UserError, saveGame, deleteGame, playerIdForTag, fillRosters
 import { schedulingTeams } from './schedule.js';
 import { listPastSeasons, playerPast } from './pastseason.js';
 import { summary as draftSummary } from './draft.js';
+import { applySignup, imageCounts } from './signup.js';
 
 const sumCols = STAT_KEYS.map(k => `SUM(b.${k})::int AS ${k}`).join(', ');
 
@@ -43,7 +44,7 @@ async function getSetting(db, key) {
 // roleTeams: teams this person manages through their Discord roles. adminVia: 'password', 'discord' or null.
 // scheduling: { tz, staffTeams } when the scheduling pages are on (src/schedule.js), else null.
 // drafting: the draft page is on (src/draft.js).
-export async function bootstrap(db, { admin, userId = null, discordLogin = false, roleTeams = [], roleLogin = false, adminVia = admin ? 'password' : null, rolesExpired = false, scheduling = null, drafting = false }) {
+export async function bootstrap(db, { admin, userId = null, discordLogin = false, roleTeams = [], roleLogin = false, adminVia = admin ? 'password' : null, rolesExpired = false, scheduling = null, drafting = false, signup = false }) {
   const user = userId ? await db.get('SELECT discord_id, discord_name FROM users WHERE id = ?', userId) : null;
   // The teams this person owns: they can manage those rosters on the site. Captains cannot.
   const manages = user ? [...new Set([...(await db.all("SELECT team_id FROM team_staff WHERE discord_id = ? AND role = 'owner'", user.discord_id)).map(r => r.team_id), ...roleTeams])] : [];
@@ -80,6 +81,7 @@ export async function bootstrap(db, { admin, userId = null, discordLogin = false
       role_login: roleLogin, admin_via: adminVia, roles_expired: rolesExpired,
       player_id: claimed?.id ?? null, pending_id: pending?.player_id ?? null, suggest_id: suggest?.id ?? null,
       scheduling: Boolean(scheduling), schedules, draft: Boolean(drafting),
+      signup: Boolean(signup), // the Registration page has the player sign-up form (src/signup.js)
     },
     // The pre-season draft, once a commissioner has announced it: { id, name, status, starts_at }.
     draft: drafting ? await draftSummary(db, { commissioner: Boolean(admin) }) : null,
@@ -255,9 +257,11 @@ export async function register(db, body) {
 
 // ---------- commissioner ----------
 
-export async function listRegistrations(db) {
+// The screenshots table (migration 0028) is only read when player sign-up is on.
+export async function listRegistrations(db, { signup = false } = {}) {
+  const shots = signup ? await imageCounts(db) : new Map();
   return (await db.all('SELECT * FROM registrations ORDER BY created_at DESC, id DESC'))
-    .map(r => ({ ...r, data: JSON.parse(r.data) }));
+    .map(r => ({ ...r, data: JSON.parse(r.data), images: shots.get(r.id) ?? 0 }));
 }
 
 export async function setRegistrationStatus(db, id, status) {
@@ -269,7 +273,8 @@ export async function setRegistrationStatus(db, id, status) {
     if (status === 'approved' && reg.kind === 'player') {
       const data = JSON.parse(reg.data);
       const playerId = await playerIdForTag(t, data.discordTag);
-      await t.run("UPDATE players SET steam_tag = ? WHERE id = ? AND steam_tag = ''", data.steamTag, playerId);
+      if (data.form === 'signup') await applySignup(t, playerId, data);
+      else await t.run("UPDATE players SET steam_tag = ? WHERE id = ? AND steam_tag = ''", data.steamTag, playerId);
     }
   });
 }

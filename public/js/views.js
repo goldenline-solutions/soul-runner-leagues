@@ -8,6 +8,7 @@ import { totals, derive, mergeByPlayer, rate, archetype, insights, highs, ARCHET
 
 const SCOUT_MIN_GAMES = 2; // same as src/scouting.js
 import { renderDiscord } from './discord-md.js';
+import { signupForm, signupAfter } from './signup.js';
 
 // ---------- About ----------
 
@@ -94,8 +95,8 @@ const REGISTER_CARDS = [
 function registerCards(heading = 'Join the Leagues') {
   return `<section class="section" aria-label="Registration">
     <div class="section-head"><div><span class="eyebrow">REGISTRATION IS OPEN</span><h2>${heading}</h2></div>
-      <a class="promo-link ghost" href="#players">All registration forms</a></div>
-    <div class="card-grid">${REGISTER_CARDS.map(([form, eyebrow, title, copy, cta]) => `<a class="link-card register-card" href="#players?form=${form}">
+      <a class="promo-link ghost" href="#players">Player registration</a></div>
+    <div class="card-grid">${REGISTER_CARDS.map(([form, eyebrow, title, copy, cta]) => `<a class="link-card register-card" href="${form === 'player' ? '#players' : `#partners?form=${form}`}">
       <span class="eyebrow">${eyebrow}</span><strong>${title}</strong><span class="link-card-copy">${copy}</span>
       <span class="link-card-cta">${cta} <span aria-hidden="true">→</span></span></a>`).join('')}</div>
   </section>`;
@@ -1030,15 +1031,14 @@ export function playoffs() {
 
 // ---------- Registration ----------
 
-// Registration: one form at a time, picked by the links at the top (#players?form=...).
-const REG_FORMS = [
+// The Registration page (#players) is for players only. Team owners and sponsors have their own
+// page (#partners), linked from the footer and the registration cards, not from the main menu.
+const PARTNER_FORMS = [
+  ['owner', 'Team Owner'],
   ['sponsor', 'Sponsorship'],
-  ['player', 'Free Agent'],
-  ['owner', 'Owner'],
 ];
 
-export function registration(_id, query) {
-  const current = REG_FORMS.some(([k]) => k === query?.get('form')) ? query.get('form') : 'sponsor';
+function registrationForms() {
   const field = (name, label, type = 'text', extra = 'required') => `<label>${label}<input name="${name}" type="${type}" ${extra}></label>`;
   const pct = (name, label) => field(name, label, 'number', 'min="0" max="100" step="0.01" required');
   const honey = '<label class="honey" aria-hidden="true">Website<input name="website" tabindex="-1" autocomplete="off"></label>';
@@ -1071,11 +1071,32 @@ export function registration(_id, query) {
       </div>${honey}<button>Submit owner registration</button><p class="msg" role="status" aria-live="polite"></p></form>
     </section>`,
   };
-  return `<div class="panel"><div class="page-head"><h2>Registration</h2>
-      <nav class="seg" aria-label="Registration type">${REG_FORMS.map(([k, label]) =>
-        `<a href="#players?form=${k}" ${k === current ? 'class="active" aria-current="page"' : ''}>${label}</a>`).join('')}</nav></div>
-    <p>Registrations go straight to the commissioner. Contact details are never shown on the public site.</p>
-    ${forms[current]}
+  // With player sign-up on (src/signup.js) it takes the free agent form's place.
+  if (store.data.me.signup) forms.player = signupForm(honey);
+  return forms;
+}
+
+const REG_NOTE = '<p>Registrations go straight to the commissioner. Contact details are never shown on the public site.</p>';
+
+export function registration(_id, query) {
+  // Old links to the owner and sponsor forms, from when all three were on this page.
+  const old = query?.get('form');
+  if (PARTNER_FORMS.some(([k]) => k === old)) { location.replace(`#partners?form=${old}`); return ''; }
+  return `<div class="panel"><div class="page-head"><h2>Player Registration</h2></div>
+    ${REG_NOTE}
+    ${registrationForms().player}
+    <p class="muted reg-other">Registering a team or interested in sponsoring? Use the <a href="#partners">team and sponsor forms</a>.</p>
+  </div>`;
+}
+
+export function partners(_id, query) {
+  const current = query?.get('form') === 'sponsor' ? 'sponsor' : 'owner';
+  return `<div class="panel"><div class="page-head"><h2>Team &amp; Sponsor Registration</h2>
+      <nav class="seg" aria-label="Registration type">${PARTNER_FORMS.map(([k, label]) =>
+        `<a href="#partners?form=${k}" ${k === current ? 'class="active" aria-current="page"' : ''}>${label}</a>`).join('')}</nav></div>
+    ${REG_NOTE}
+    ${registrationForms()[current]}
+    <p class="muted reg-other">Want to play? Use the <a href="#players">player registration</a> page.</p>
   </div>`;
 }
 
@@ -1085,7 +1106,8 @@ const REGISTER_DONE = {
   sponsor: 'Thanks for your interest. The commissioner will be in touch.',
 };
 
-registration.after = el => {
+partners.after = registration.after = el => {
+  signupAfter(el);
   el.addEventListener('submit', async e => {
     const form = e.target.closest('[data-register]');
     if (!form) return;
@@ -1160,7 +1182,7 @@ export function sponsors() {
         </div>
       </article>`).join('')}
     </div>
-    <p class="muted sponsor-cta">Interested in sponsoring? Use the Sponsorship Interest form on the <a href="#players">Registration</a> page.</p>
+    <p class="muted sponsor-cta">Interested in sponsoring? Use the <a href="#partners?form=sponsor">Sponsorship Interest form</a>.</p>
   </div>`;
 }
 
