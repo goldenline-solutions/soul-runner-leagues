@@ -496,6 +496,8 @@ screenshots. Code: `src/signup.js` (rules), `public/js/signup.js` (the form),
 on for the league: add `SIGNUP=1` to the Vercel project and to `.env`, restart the bot, and run
 `/signup setup channel:#channel` in Discord (or set `SIGNUP_CHANNEL_ID`).
 
+- **After sending:** the player is shown a link to join the Discord server. Set it as
+  `DISCORD_INVITE_URL` (`https://discord.gg/...`) in the Vercel project.
 - **Discord:** the bot posts each new sign-up in that channel (`bot/signup.js`): the player's
   Discord account, positions and who referred them. The rest stays in the Commissioner's Desk.
   Approving a sign-up links the player record to the account the bot found for the typed tag.

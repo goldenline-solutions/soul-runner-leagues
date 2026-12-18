@@ -15,6 +15,8 @@ import { POSITIONS } from './solo.js';
 import { declareSignup } from './draft.js';
 
 export const signupOn = env => env?.SIGNUP === '1';
+// The server's invite link, shown after a sign-up is sent. Anything but a Discord invite is ignored.
+export const inviteUrl = env => (/^https:\/\/(discord\.gg|discord\.com\/invite)\/[\w-]+$/.test(env?.DISCORD_INVITE_URL ?? '') ? env.DISCORD_INVITE_URL : '');
 
 export const LEAGUES = { premier: 'Premier League', gleague: 'G-League' };
 export const MAX_IMAGES = 6;

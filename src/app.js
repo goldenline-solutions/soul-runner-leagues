@@ -72,6 +72,7 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
       if (ctx.body.kind === 'signup') {
         if (!signups) throw new UserError('Player sign-up is not turned on for this site.', 404);
         await signup.saveSignup(db, ctx.body);
+        return { ok: true, invite: signup.inviteUrl(env) };
       } else await api.register(db, ctx.body);
       return { ok: true };
     }, { maxBody: signup.BODY_MAX_BYTES }],

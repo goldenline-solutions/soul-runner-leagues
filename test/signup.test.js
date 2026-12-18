@@ -77,6 +77,13 @@ test('the site: off without SIGNUP=1; on, a sign-up reaches the commissioner wit
     assert.equal(shot.bytes.length, 60);
     assert.equal((await call('GET', `/api/admin/registrations/${reg.id}/images/3`, { admin: true })).status, 404);
 
+    // The answer carries the server's invite link, when one is set and it is a Discord invite.
+    assert.equal((await call('POST', '/api/register', { body: { ...good(), website: 'x' } })).json.invite, undefined);
+    const { inviteUrl } = await import('../src/signup.js');
+    assert.equal(inviteUrl({ DISCORD_INVITE_URL: 'https://discord.gg/abc123' }), 'https://discord.gg/abc123');
+    assert.equal(inviteUrl({ DISCORD_INVITE_URL: 'https://evil.test/discord.gg/abc' }), '');
+    assert.equal(inviteUrl({}), '');
+
     // Approving adds the player with their positions and weekly hours.
     assert.equal((await call('PATCH', `/api/admin/registrations/${reg.id}`, { admin: true, body: { status: 'approved' } })).status, 200);
     const player = await db.get("SELECT id, positions FROM players WHERE discord_tag = 'newguy'");

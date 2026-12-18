@@ -22,7 +22,7 @@ export function signupForm(honey) {
     return `<td><button type="button" class="av-cell${on ? ' on' : ''}" data-i="${dow * 24 + h}" aria-pressed="${on}" aria-label="${DAYS[dow]} ${hourLabel(h)}"></button></td>`;
   };
   return `<section class="registration-section signup"><h3>Player Sign-up</h3>
-    <p class="muted">Want to play this season? Fill this in and the commissioner will be in touch on Discord.</p>
+    <p class="muted">Want to play this season? Fill this in, then join the league's Discord server if you are not in it yet.</p>
     <form class="registration-form" data-signup novalidate>
       <fieldset class="signup-block"><legend>1. Which league?</legend>
         <div class="league-choice">
@@ -206,7 +206,7 @@ export function signupAfter(el) {
     button.disabled = true;
     setMsg(msg, 'Sending…');
     try {
-      await api('/api/register', {
+      const sent = await api('/api/register', {
         method: 'POST',
         body: {
           kind: 'signup', website: form.website.value, league, discordTag: form.discordTag.value, positions,
@@ -221,7 +221,16 @@ export function signupAfter(el) {
       repaint();
       drawShots();
       $('#blurbCount', form).textContent = '0 / 600';
-      setMsg(msg, 'Sign-up received. The commissioner will reach out to you on Discord.', 'ok');
+      setMsg(msg, 'Sign-up received. ', 'ok');
+      if (sent.invite) {
+        const a = document.createElement('a');
+        a.href = sent.invite;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.className = 'promo-link';
+        a.textContent = 'Join the Discord server →';
+        msg.append('Not in the league\'s Discord server yet? ', a);
+      } else msg.append('If you are not in the league\'s Discord server yet, join it so the league can reach you.');
     } catch (err) {
       setMsg(msg, err.message, 'error');
     } finally {
