@@ -41,6 +41,7 @@ async function ownProfile(db, playerId, actor) {
 }
 
 const overridesOf = (db, playerId) => db.all('SELECT day, hours FROM availability_overrides WHERE player_id = ? ORDER BY day', playerId);
+const marks = list => list.map(() => '?').join(', ');
 
 // { player_id, tag, tz, weekly, overrides: [{ day, hours }], updated_at }. tz and weekly are null
 // until the player has saved a week.
@@ -88,15 +89,19 @@ export function freeFor(av, start, hours = SERIES_HOURS) {
 }
 
 // A team's roster with each player's availability (av: null when they have not filled it in).
-async function rosterAvailability(db, teamId) {
+// cache: a Map the caller keeps for one answer, so a team that is in several matchups is read once.
+async function rosterAvailability(db, teamId, cache = null) {
+  if (cache?.has(teamId)) return cache.get(teamId);
   const rows = await db.all(`SELECT p.id, p.discord_tag AS tag, a.tz, a.weekly, a.updated_at
     FROM roster_slots rs JOIN players p ON p.id = rs.player_id
     LEFT JOIN player_availability a ON a.player_id = p.id WHERE rs.team_id = ? ORDER BY lower(p.discord_tag)`, teamId);
-  const out = [];
-  for (const r of rows) {
-    const overrides = r.weekly ? new Map((await overridesOf(db, r.id)).map(o => [o.day, o.hours])) : null;
-    out.push({ id: r.id, tag: r.tag, updated_at: r.updated_at, av: r.weekly ? { tz: r.tz, weekly: r.weekly, overrides } : null });
+  const ids = rows.filter(r => r.weekly).map(r => r.id);
+  const days = new Map(ids.map(id => [id, new Map()]));
+  if (ids.length) {
+    for (const o of await db.all(`SELECT player_id, day, hours FROM availability_overrides WHERE player_id IN (${marks(ids)})`, ...ids)) days.get(o.player_id).set(o.day, o.hours);
   }
+  const out = rows.map(r => ({ id: r.id, tag: r.tag, updated_at: r.updated_at, av: r.weekly ? { tz: r.tz, weekly: r.weekly, overrides: days.get(r.id) } : null }));
+  cache?.set(teamId, out);
   return out;
 }
 
@@ -119,6 +124,16 @@ async function seriesWins(db, seriesId) {
   return wins;
 }
 const decided = wins => wins.home >= 2 || wins.away >= 2;
+// The same for many matchups in one query: the ids of those that are played out.
+async function decidedIds(db, seriesIds) {
+  const wins = new Map();
+  if (!seriesIds.length) return new Set();
+  for (const g of await db.all(`SELECT series_id, home_score, away_score, forfeit FROM games WHERE series_id IN (${marks(seriesIds)})`, ...seriesIds)) {
+    const w = wins.get(g.series_id) ?? wins.set(g.series_id, { home: 0, away: 0 }).get(g.series_id);
+    w[gameWinner(g)]++;
+  }
+  return new Set([...wins].filter(([, w]) => decided(w)).map(([id]) => id));
+}
 
 export async function getSeries(db, seriesId) {
   const s = await db.get(`${SERIES} WHERE s.id = ?`, seriesId);
@@ -147,9 +162,9 @@ export function seriesWindow(s, tz, now = new Date()) {
 
 // Every hour of the matchup's window with who can play. Names are for the team's own staff; the
 // callers below strip the other side's.
-export async function seriesSlots(db, s, { tz = DEFAULT_TZ, now = new Date() } = {}) {
+export async function seriesSlots(db, s, { tz = DEFAULT_TZ, now = new Date(), cache = null } = {}) {
   const win = seriesWindow(s, tz, now);
-  const home = await rosterAvailability(db, s.home_team_id), away = await rosterAvailability(db, s.away_team_id);
+  const home = await rosterAvailability(db, s.home_team_id, cache), away = await rosterAvailability(db, s.away_team_id, cache);
   const span = SERIES_HOURS * HOUR;
   // Another game of either team that would overlap.
   const busy = (await db.all(`SELECT scheduled_at FROM series WHERE scheduled_at IS NOT NULL AND id <> ?
@@ -392,8 +407,8 @@ export async function teamScheduling(db, teamId, actor, { tz = DEFAULT_TZ, now =
   const all = await db.all(`${SERIES} WHERE (s.home_team_id = ? OR s.away_team_id = ?) AND ${ACTIVE} AND s.home_team_id IS NOT NULL AND s.away_team_id IS NOT NULL
     ORDER BY w.start_date NULLS LAST, s.id`, team.id, team.id);
   const requests = await db.all(`${REQUEST} WHERE r.from_team_id = ? OR r.to_team_id = ? ORDER BY r.id DESC LIMIT 200`, team.id, team.id);
-  const open = [];
-  for (const s of all) if (!decided(await seriesWins(db, s.id))) open.push(s);
+  const done = await decidedIds(db, all.map(s => s.id));
+  const open = all.filter(s => !done.has(s.id));
   const today = zoned(now, tz).day;
   const ahead = s => !s.start_date || addDays(s.start_date, 2) >= today;
   const wanted = s => Boolean(s.scheduled_at) || requests.some(r => r.series_id === s.id && r.status === 'pending');
@@ -402,8 +417,9 @@ export async function teamScheduling(db, teamId, actor, { tz = DEFAULT_TZ, now =
 
   const matchups = [];
   let players = null;
+  const cache = new Map(); // this team's roster is in every matchup below
   for (const s of open.filter(x => shown.has(x))) {
-    const data = await seriesSlots(db, s, { tz, now });
+    const data = await seriesSlots(db, s, { tz, now, cache });
     const home = s.home_team_id === team.id;
     const mine = home ? 'home' : 'away', theirs = home ? 'away' : 'home';
     players ??= data[mine].players;
@@ -429,17 +445,13 @@ export const upcomingGames = (db, { now = new Date(), limit = 25 } = {}) => db.a
 // A team's matchups a request can still be made for (the bot's autocomplete).
 export async function openMatchups(db, teamIds, { now = new Date(), tz = DEFAULT_TZ, limit = 25 } = {}) {
   if (!teamIds.length) return [];
-  const marks = teamIds.map(() => '?').join(', ');
-  const rows = await db.all(`${SERIES} WHERE (s.home_team_id IN (${marks}) OR s.away_team_id IN (${marks})) AND ${ACTIVE}
+  const rows = await db.all(`${SERIES} WHERE (s.home_team_id IN (${marks(teamIds)}) OR s.away_team_id IN (${marks(teamIds)})) AND ${ACTIVE}
     AND s.home_team_id IS NOT NULL AND s.away_team_id IS NOT NULL ORDER BY w.start_date NULLS LAST, s.id`, ...teamIds, ...teamIds);
   const today = zoned(now, tz).day;
-  const out = [];
-  for (const s of rows) {
-    if (out.length >= limit) break;
-    if (s.start_date && addDays(s.start_date, 2) < today && !s.scheduled_at) continue; // weekends gone by: use the site for make-up games
-    if (!decided(await seriesWins(db, s.id))) out.push(s);
-  }
-  return out;
+  // Weekends gone by are left out: use the site for make-up games.
+  const live = rows.filter(s => !(s.start_date && addDays(s.start_date, 2) < today && !s.scheduled_at));
+  const done = await decidedIds(db, live.map(s => s.id));
+  return live.filter(s => !done.has(s.id)).slice(0, limit);
 }
 
 // ---------- availability nudges ----------
@@ -455,8 +467,10 @@ export async function nudgeList(db, { tz = DEFAULT_TZ, now = new Date(), daysBef
   if (!rows.length) return null;
   const weekStart = rows[0].start_date;
   const teams = new Map();
-  for (const s of rows.filter(r => r.start_date === weekStart)) {
-    if (decided(await seriesWins(db, s.id))) continue;
+  const weekend = rows.filter(r => r.start_date === weekStart);
+  const done = await decidedIds(db, weekend.map(s => s.id));
+  for (const s of weekend) {
+    if (done.has(s.id)) continue;
     for (const [id, name] of [[s.home_team_id, s.home_team], [s.away_team_id, s.away_team]]) teams.set(id, { name, league: s.league_id });
   }
   const out = [];

@@ -18,7 +18,8 @@ weekends, 60 matchups), all 18 teams and the playoff bracket. Set `DATABASE_URL`
 real Postgres database instead.
 
 `npm test` runs the checks: best-of-3 rules, box score validation, registrations, votes, rate limits,
-the setup script, and the screenshot pipeline against a fake model server.
+the setup script, and the screenshot pipeline against a fake model server. `npm run test:fast` runs
+the same checks without the one slow test that reads real screenshots with Tesseract (about 40 seconds).
 
 ## Put it online
 
@@ -120,7 +121,7 @@ The bot replies with both teams' lines and anything to check.
   and flips the sides if needed.
 - **Game 1 / 2 / 3 buttons.** With a matchup found, the reply has one button per game of the
   series: games already recorded show their score, the next one is **Save as Game N**, and a later
-  game waits for the one before it. Only members with **Manage Server** can press Save. If the box score has names the league doesn't know (marked `*`),
+  game waits for the one before it. Only commissioners and moderators (see below) can press Save. If the box score has names the league doesn't know (marked `*`),
   the first press turns the button into "Add N new players and save", because saving creates
   those players; fix a misread name in Upload Results instead.
 - **No button** when the bot can't tell the matchup, the series is already decided, or the same
@@ -128,8 +129,29 @@ The bot replies with both teams' lines and anything to check.
   so dropping the same image file there reuses it with no second model call (unless the site had
   to shrink it first).
 
-Both commands start limited to members with **Manage Server**; change who can use them in Server
-Settings → Integrations.
+Both commands start limited to members with **Manage Server**; change who can see them in Server
+Settings → Integrations. Whoever you let in there must also be staff, or the bot refuses.
+
+**Who is staff.** A **commissioner** has Manage Server or holds the commissioner role
+(`COMMISSIONER_ROLE_ID`, or the one `/roster autoroles` found); that is the same check for every
+commissioner command. A **moderator** holds the optional `MODERATOR_ROLE_ID` role and can read and
+save box scores, manage scrim teams (`/team`), confirm a scrim result and call off a solo match
+(`/solo cancel`), but not change rosters, the schedule, the draft or sign-up settings. Leave
+`MODERATOR_ROLE_ID` blank for no moderators. `/boxscore` and `/team` stay hidden from members
+without Manage Server until you add the role to those commands in Server Settings → Integrations.
+
+**Startup check.** When the bot starts it prints one block in its log: which optional features are
+on, and for each channel it posts in whether it is `ok`, `not set` or `cannot see or send: fix
+permissions`, plus warnings for settings that quietly weaken something (no `SITE_URL`, no
+`DISCORD_GUILD_ID`, nobody to ping for a disputed scrim, both queues in one channel, roles the bot
+cannot ping). A problem that repeats, such as a channel the bot cannot see, is logged once with what
+to fix, not on every tick.
+
+**Pinging roles.** The bot pings team roles (tip-off reminders, game time requests, the draft
+clock) and the commissioner or scrim admin role (disputes). A role that is not mentionable only
+notifies people when the bot has **Mention @everyone, @here, and All Roles**. The invite link asks
+for it; for a bot added before that, give its role the permission in Server Settings → Roles, or
+turn on "Allow anyone to @mention this role" for those roles.
 
 **Game recaps.** With `GAME_NEWS_CHANNEL_ID` set to a news channel, the bot posts a short recap of
 every game saved, whether with the Save button or in Upload Results on the site (picked up within
@@ -199,8 +221,12 @@ The bot posts one pinned message in the queue channel and edits it when the queu
 | `/match report score_a score_b screenshot` | captain | Reports the score. `score_a` is the first team on the match card. |
 | `/match confirm` | other captain | Confirms the reported result (also a button; a commissioner can press it too). |
 | `/match dispute` | captain | Marks the match disputed and pings the admin role. |
-| `/team captain`, `/team add`, `/team remove`, `/team disband` | Manage Server | Who is on which team. |
-| `/team testopponent [mode] [size]` | Manage Server | Testing: queues a fake opponent that never answers. |
+| `/team captain`, `/team add`, `/team remove`, `/team disband` | commissioner or moderator | Who is on which team. |
+| `/team testopponent [mode] [size]` | commissioner or moderator | Testing: queues a fake opponent that never answers. |
+
+Once both teams accept, the thread message has **We host** / **They host** and **Report result**
+buttons that do what `/match host` and `/match report` do; the report form asks for "Your score",
+"Their score" and the screenshot. With `SCRIM_ADMIN_ROLE_ID` blank, a dispute pings the commissioner role.
 
 Match lifecycle:
 
@@ -406,8 +432,8 @@ Discord only; the site has no solo endpoints, because positions come from Discor
 | `/solo leave`, `/solo status` | Players | Leave, or see your place or your match. |
 | `/solo accept`, `/solo decline` | Players in a match | Also buttons on the match card. |
 | `/solo report winner screenshot` | Any of the ten | Ends the game; score and stats are read from the screenshot. Also the **Team A won** / **Team B won** buttons. No second confirmation. |
-| `/solo cancel` | Manage Server | Run in a match thread to call that match off. |
-| `/solo testfill` | Manage Server | Testing: adds 9 fake players that never accept. |
+| `/solo cancel` | commissioner or moderator | Run in a match thread to call that match off. |
+| `/solo testfill` | commissioner | Testing: adds 9 fake players that never accept. |
 
 **How a game forms** (`seatGame` and `runMatcher` in `src/solo.js`)
 
@@ -521,7 +547,9 @@ screenshots. Code: `src/signup.js` (rules), `public/js/signup.js` (the form),
 
 **It is off unless `SIGNUP=1`**; without it the page keeps the old free agent form. To turn it
 on for the league: add `SIGNUP=1` to the Vercel project and to `.env`, restart the bot, and run
-`/signup setup channel:#channel` in Discord (or set `SIGNUP_CHANNEL_ID`).
+`/signup setup channel:#channel` in Discord (or set `SIGNUP_CHANNEL_ID`). New profile claim
+requests (a player asking to link their Discord account to a player record) are posted in the same
+channel, once each, with a link to the Commissioner's Desk where they are approved.
 
 - **After sending:** the player is shown a link to join the Discord server. Set it as
   `DISCORD_INVITE_URL` (`https://discord.gg/...`) in the Vercel project.

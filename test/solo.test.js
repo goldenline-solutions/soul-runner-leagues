@@ -150,6 +150,11 @@ test('/solo in Discord: positions come from roles, testfill completes a game for
 
   assert.match(await run('me', 'join', { roles: ['Member'] }), /position role first/);
   assert.match(await run('me', 'testfill'), /Only a commissioner/);
+  // A moderator (MODERATOR_ROLE_ID) may call a match off, but not run the test fill.
+  ctx.moderatorRoleId = 'Mod';
+  assert.match(await run('mod', 'testfill', { roles: ['Mod'] }), /Only a commissioner can do that/);
+  assert.match(await run('me', 'cancel', { roles: ['Member'] }), /Only a commissioner or moderator/);
+  assert.doesNotMatch(await run('mod', 'cancel', { roles: ['Mod'] }), /Only a commissioner|Something went wrong/);
   assert.match(await run('commish', 'testfill', { admin: true }), /^9 fake players/);
   assert.match(live.at(-1).embeds[0].description, /Test player 1 · PG \/ SG \/ SF \/ PF \/ C/);
   assert.equal(live.at(-1).embeds[0].fields[0].value, 'PG 9 · SG 9 · SF 9 · PF 9 · C 9');

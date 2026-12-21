@@ -1,6 +1,6 @@
 // Public pages. Each view returns HTML and may export an `after(el)` hook for wiring events.
 import {
-  store, esc, api, $, $$, SLOTS, STAT_KEYS, STAT_LABELS, teamName, seriesGames, seriesRecord, standings, teamsIn,
+  store, esc, api, cachedApi, $, $$, SLOTS, STAT_KEYS, STAT_LABELS, teamName, seriesGames, seriesRecord, standings, teamsIn,
   winPct, signed, currentWeek, pad2, ratio, setMsg, formData, gameWinner, teamLogo,
   teamInitials, logoUrl, gameOfTheWeek, leagueRoute, leagueFromSlug, leagueShort, shrinkLogo, gameTime,
 } from './core.js';
@@ -235,7 +235,7 @@ export function league(id) {
 
 // app.js binds one of these per league (the league id comes first).
 league.after = async (id, el) => {
-  const rows = await api(`/api/stats?league=${id}&phase=regular`);
+  const rows = await cachedApi(`/api/stats?league=${id}&phase=regular`);
   const body = $('#leagueLeadersBody', el);
   if (body) body.innerHTML = rows.length ? leaderTiles(rows) : '<p class="muted">Leaders appear here as soon as the first box score is uploaded.</p>';
 };
@@ -419,7 +419,7 @@ team.after = async (el, id) => {
   const t = store.data.teamById.get(Number(id));
   if (!t) return;
   watchHero($('.team-hero', el));
-  const rows = (await api(`/api/stats?league=${t.league_id}&phase=all`))
+  const rows = (await cachedApi(`/api/stats?league=${t.league_id}&phase=all`))
     .filter(r => r.team_id === t.id)
     .sort((a, b) => b.pts / b.gp - a.pts / a.gp || a.tag.localeCompare(b.tag));
   const body = $('#teamStats', el);
@@ -589,7 +589,7 @@ stats.after = async el => {
 };
 
 async function fetchStats(el) {
-  statState.rows = await api(`/api/stats?league=${statState.league}&phase=${statState.phase}`);
+  statState.rows = await cachedApi(`/api/stats?league=${statState.league}&phase=${statState.phase}`);
   renderStatsTable(el);
 }
 
@@ -714,7 +714,7 @@ claimFinder.after = async el => {
         <td>${me.pending_id === p.id ? '<span class="muted">Request sent</span> <button class="link-btn" data-unclaim="' + p.id + '">Cancel</button>'
     : `<button class="btn-small" data-claim="${p.id}">${me.player_id ? 'Merge into mine' : 'This is me'}</button>`}</td></tr>`).join('')}</tbody></table>`)
       + (hits.length > 60 ? `<p class="muted small">Showing 60 of ${hits.length}. Type more of the name to narrow it down.</p>` : '')
-      : `<p>No unclaimed player matches ${q ? `"${esc(q)}"` : 'yet'}. If you have not played a recorded game or been signed to a team, there is no record to claim yet. A commissioner can also link you with <code>/roster link</code> in Discord.</p>`;
+      : `<p>No unclaimed player matches ${q ? `"${esc(q)}"` : 'yet'}. If you have not played a recorded game or been signed to a team, there is no record to claim yet. You can also ask a commissioner to link your Discord account.</p>`;
   };
   $('#claimSearch', el).oninput = draw;
   draw();
@@ -766,7 +766,7 @@ player.after = async (el, id, query) => {
     return { ...g, opp: side === 'home' ? g.away_team_id : g.home_team_id, won: gameWinner(g) === side,
       mine: side === 'home' ? g.home_score : g.away_score, theirs: side === 'home' ? g.away_score : g.home_score };
   });
-  const peers = league ? mergeByPlayer(await api(`/api/stats?league=${league.id}&phase=all`)) : [];
+  const peers = league ? mergeByPlayer(await cachedApi(`/api/stats?league=${league.id}&phase=all`)) : [];
 
   const t = { ...totals(games), player_id: pid }, s = derive(t);
   const rated = rate(t, peers);

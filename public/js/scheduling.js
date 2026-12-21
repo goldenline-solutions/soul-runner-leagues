@@ -17,7 +17,21 @@ const STATUS = {
 };
 
 // page state, kept across re-renders of the same visit
-const state = { teamId: null, playerId: null, availability: null, weekly: null, overrides: [], tz: null, dirty: false };
+const state = { teamId: null, playerId: null, availability: null, loadedFor: null, weekly: null, overrides: [], tz: null, dirty: false };
+let flash = null; // { series, text }: what the last request action did, shown once after the redraw
+
+// Unsaved availability: app.js asks this before it changes page. False means stay.
+export function leaveScheduling() {
+  if (!state.dirty) return true;
+  if (!confirm('Leave without saving your availability?')) return false;
+  state.dirty = false;
+  return true;
+}
+window.addEventListener('beforeunload', e => {
+  if (!state.dirty) return;
+  e.preventDefault();
+  e.returnValue = ''; // older browsers need this to show their "leave site?" box
+});
 
 export function scheduling(_id, query) {
   const { me } = store.data;
@@ -79,9 +93,16 @@ const showIn = box => err => { if (box) box.innerHTML = `<p class="msg error">${
 
 async function loadAvailability(el) {
   const box = $('#availability', el);
+  // The page redraws after a request is sent or answered: keep hours that are marked but not saved.
+  if (state.dirty && state.availability && state.loadedFor === state.playerId) {
+    renderAvailability(box);
+    setMsg($('#avMsg', box), 'Not saved yet.');
+    return;
+  }
   try {
     const a = await api(`/api/players/${state.playerId}/availability`);
     state.availability = a;
+    state.loadedFor = state.playerId;
     state.tz = a.tz || browserTz();
     state.weekly = (a.weekly || '0'.repeat(168)).split('');
     state.overrides = a.overrides.map(o => ({ ...o }));
@@ -252,6 +273,13 @@ function renderTeam(box, data) {
     </div>
     ${data.matchups.length ? data.matchups.map(m => matchupCard(m, data)).join('') : '<p class="muted">No matchups left to schedule.</p>'}`;
 
+  if (flash) {
+    const card = $(`.sched-card[data-series="${flash.series}"]`, box);
+    if (card) setMsg($('.msg', card), flash.text, 'ok');
+    else box.insertAdjacentHTML('afterbegin', `<p class="msg ok" role="status">${esc(flash.text)}</p>`);
+    flash = null;
+  }
+
   box.onclick = async e => {
     const card = e.target.closest('.sched-card');
     if (!card) return;
@@ -274,7 +302,18 @@ function renderTeam(box, data) {
       when.focus();
       return;
     }
+    if (action === 'deny' && card.dataset.deny !== request) { // first press: ask for a reason, the second press sends it
+      card.dataset.deny = request;
+      act.textContent = 'Confirm deny';
+      $('.note-label', card).textContent = 'Reason (optional)';
+      note.placeholder = '';
+      setMsg(msg, 'Add a reason if you want, then press "Confirm deny".');
+      note.focus();
+      return;
+    }
     const call = (path, body = {}, method = 'POST') => api(path, { method, body });
+    const opponent = $('h4 a', card).textContent;
+    let done;
     try {
       act.disabled = true;
       if (action === 'send' || action === 'set') {
@@ -283,11 +322,15 @@ function renderTeam(box, data) {
         if (action === 'set') await call(`/api/admin/series/${card.dataset.series}/time`, { at }, 'PUT');
         else if (card.dataset.counter) await call(`/api/schedule/requests/${card.dataset.counter}/counter`, { at, message: note.value });
         else await call(`/api/series/${card.dataset.series}/requests`, { at, message: note.value, team_id: data.team.id });
+        done = action === 'set' ? 'Game time set.' : card.dataset.counter ? `New time sent to ${opponent}.` : `Request sent to ${opponent}.`;
       } else if (action === 'clear') {
         await call(`/api/admin/series/${card.dataset.series}/time`, { at: null }, 'PUT');
+        done = 'Game time cleared.';
       } else {
         await call(`/api/schedule/requests/${request}/${action}`, action === 'deny' ? { note: note.value } : {});
+        done = { accept: 'Accepted. The game time is set.', deny: 'Request denied.', cancel: 'Request cancelled.' }[action];
       }
+      if (done) flash = { series: card.dataset.series, text: done };
       await store.refresh(); // game times on every page come from the same data
     } catch (err) {
       act.disabled = false;
@@ -326,7 +369,7 @@ function matchupCard(m, data) {
 
     <div class="sched-form">
       <label>Date and time (your time zone)<input type="datetime-local" name="when" step="900"></label>
-      <label>Note for ${esc(m.opponent)} (optional)<input type="text" name="message" maxlength="300" placeholder="We can also do Sunday if that is easier"></label>
+      <label><span class="note-label">Note for ${esc(m.opponent)} (optional)</span><input type="text" name="message" maxlength="300" placeholder="We can also do Sunday if that is easier"></label>
       <div><button type="button" class="sched-send" data-act="send">${m.scheduled_at ? 'Ask to move the game' : 'Send request'}</button>
         ${admin ? `<button type="button" class="btn-ghost" data-act="set">Set as game time (commissioner)</button>${m.scheduled_at ? ' <button type="button" class="btn-ghost" data-act="clear">Clear game time</button>' : ''}` : ''}</div>
       <p class="msg" role="status"></p>

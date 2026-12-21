@@ -44,7 +44,7 @@ export const memberTeam = (db, userId) => db.get(`SELECT t.id, t.name, tm.role
 // Only a captain can queue, accept, host, report, confirm or dispute for a team.
 async function captainTeam(db, userId) {
   const team = await memberTeam(db, userId);
-  if (!team) throw new UserError("You're not on a team yet. Ask a commissioner to add you.", 403);
+  if (!team) throw new UserError("You're not on a team yet. A commissioner must add you with /team captain or /team add.", 403);
   if (team.role !== 'captain') throw new UserError(`Only a captain of ${team.name} can do that.`, 403);
   return team;
 }

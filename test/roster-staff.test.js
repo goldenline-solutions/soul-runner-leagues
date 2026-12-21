@@ -97,7 +97,9 @@ test('/roster in Discord: commissioner role, owner limits, staff roles', async (
 
   // The commissioner role is enough: no Manage Server needed.
   assert.match(await run(captain, 'staff', { team: String(a.id), user: user(cap), position: 'captain' }), /Only a commissioner/);
-  assert.match(await run(commish, 'staff', { team: String(a.id), user: user(cap), position: 'captain' }), /<@700> is now a captain of/);
+  assert.match(await run(commish, 'staff', { team: String(a.id), user: user(cap), position: 'captain' }), /<@700> is now a captain of .*\nTo queue scrims for this team they also need `\/team captain`/);
+  ctx.moderatorRoleId = 'mod-role'; // the moderator role is for box scores and the queues, not rosters
+  assert.match(await run({ id: '950', name: 'mod', roles: ['mod-role'] }, 'staff', { team: String(a.id), user: user(cap), position: 'captain' }), /Only a commissioner/);
   assert.deepEqual(calls.splice(0), ['700+role-a', '700-owner-role', '700+captain-role']);
   assert.match(await run({ id: '1', name: 'nobody' }, 'view', { team: String(a.id) }), /Owner: - · Captain: <@700>/);
 

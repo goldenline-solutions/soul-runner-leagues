@@ -28,19 +28,29 @@ const SEEDS = { 1: [1, 8], 2: [4, 5], 3: [2, 7], 4: [3, 6] };
 let filter = 'new';
 let pastDoc = null;   // the season file chosen on this page, waiting for "Import"
 let pastNote = '';    // what the last import did, shown once after the page redraws
+let flash = null;     // { at: selector of a .msg, text }: what the last save did, shown once after a redraw
+
+// The sections of this page, for the row of jump links under the heading.
+const SECTIONS = [
+  ['deskClaims', 'Profile claims'], ['deskRegs', 'Registrations'], ['deskNews', 'News'], ['deskRules', 'Rules'],
+  ['deskRosters', 'Rosters'], ['deskPlayoffs', 'Playoffs'], ['deskAllstar', 'All-Star'], ['deskPast', 'Past seasons'],
+  ['draftDesk', 'Draft'], ['deskBackup', 'Backup'],
+];
 
 export function desk() {
   const a = store.data.allstar || {};
   return `<div class="panel"><h2>Commissioner's Desk</h2>
     <p>Everything here is private to the commissioner. Scores and box scores live in <a href="#game">Upload Results</a>; rosters are edited from each team's card (pick a team in <a href="#premierTeams">Premier Teams</a> or <a href="#gleagueTeams">G-League Teams</a>).</p>
+    <nav class="desk-jump" aria-label="Sections on this page"><span class="muted">Jump to</span>
+      ${SECTIONS.filter(([id]) => id !== 'draftDesk' || store.data.me.draft).map(([id, label]) => `<a href="#${id}" data-scroll>${label}</a>`).join('')}</nav>
 
-    <section class="registration-section"><h3>Profile claims</h3>
+    <section class="registration-section" id="deskClaims"><h3>Profile claims</h3>
       <p class="muted">People logged in with Discord who say a player profile is theirs. Approving links the profile to that Discord account, and the bot gives the account its roles.</p>
       <div id="claimList" class="reg-list"><p class="muted">Loading…</p></div>
       <p class="msg" id="claimDeskMsg" role="status"></p>
     </section>
 
-    <section class="registration-section"><h3>Registrations</h3>
+    <section class="registration-section" id="deskRegs"><h3>Registrations</h3>
       <div class="toolbar"><label>Show <select data-reg-filter>
         ${['new', 'approved', 'archived', 'all'].map(f => `<option value="${f}" ${f === filter ? 'selected' : ''}>${f[0].toUpperCase() + f.slice(1)}</option>`).join('')}
       </select></label> <button type="button" class="btn-small" id="regApproveAll" hidden></button></div>
@@ -48,7 +58,7 @@ export function desk() {
       <div id="regList" class="reg-list"><p class="muted">Loading…</p></div>
     </section>
 
-    <section class="registration-section"><h3>Post to Tyreek's Desk</h3>
+    <section class="registration-section" id="deskNews"><h3>Post to Tyreek's Desk</h3>
       <form id="newsForm" class="stack">
         <label>Headline<input name="title" required maxlength="200"></label>
         <label>Story<textarea name="body" rows="6" required></textarea></label>
@@ -59,7 +69,7 @@ export function desk() {
         <button class="btn-danger btn-small" data-del-news="${n.id}">Delete</button></div>`).join('')}</div>
     </section>
 
-    <section class="registration-section"><h3>League Rules</h3>
+    <section class="registration-section" id="deskRules"><h3>League Rules</h3>
       <p class="muted">Paste the rules straight from Discord. Discord formatting carries over: # headings, **bold**, *italic*, __underline__, - bullets, 1. numbered lists and &gt; quotes. Shown on the <a href="#rules">Rules</a> page.</p>
       <form id="rulesForm" class="stack">
         <label>Rules text<textarea name="text" rows="18" maxlength="60000" class="rules-input" spellcheck="true">${esc(store.data.rules?.text || '')}</textarea></label>
@@ -67,20 +77,20 @@ export function desk() {
       </form>
     </section>
 
-    <section class="registration-section"><h3>Rosters from box scores</h3>
+    <section class="registration-section" id="deskRosters"><h3>Rosters from box scores</h3>
       <p class="muted">Saving a game puts anyone who isn't on a roster into an empty slot on the team they played for. This does the same for every game already saved. Nobody is moved or replaced.</p>
       <button class="btn-ghost" data-fill-rosters>Fill empty roster slots</button>
       <p class="msg" id="rosterMsg" role="status"></p>
     </section>
 
-    <section class="registration-section"><h3>Playoff matchups</h3>
+    <section class="registration-section" id="deskPlayoffs"><h3>Playoff matchups</h3>
       <p class="muted">Set teams once the regular season ends. "Fill from standings" seeds the quarterfinals 1v8, 4v5, 2v7, 3v6.</p>
       <button class="btn-ghost" data-fill-qf>Fill quarterfinals from standings</button>
       <div class="reg-list">${playoffRows()}</div>
       <p class="msg" id="playoffMsg" role="status"></p>
     </section>
 
-    <section class="registration-section"><h3>All-Star Game</h3>
+    <section class="registration-section" id="deskAllstar"><h3>All-Star Game</h3>
       <form id="allstarForm" class="stack">
         <label>When (shown on the All-Star page)<input name="when" value="${esc(a.when || '')}" placeholder="Saturday, March 27 · 8 PM ET"></label>
         <label>All-Star Team 1 (one player per line)<textarea name="team1" rows="5">${esc((a.team1 || []).join('\n'))}</textarea></label>
@@ -91,7 +101,7 @@ export function desk() {
       </form>
     </section>
 
-    <section class="registration-section"><h3>Past seasons</h3>
+    <section class="registration-section" id="deskPast"><h3>Past seasons</h3>
       <p class="muted">Load a finished season from another site. The file has to be a season export (the format and the prompt to make one are in the <code>season-import</code> folder). The season gets its own <a href="#history">Past Seasons</a> page and does not change the current teams, schedule or stats. Choosing a file only checks it; nothing is saved until you press Import.</p>
       <div class="reg-list">${(store.data.past_seasons || []).map(s => `<div class="reg-card"><a href="#history/${s.id}"><strong>${esc(s.name)}</strong></a>
         <span class="muted small"> · ${s.games} games · ${s.players} players, ${s.unlinked} without a profile here</span>
@@ -104,7 +114,7 @@ export function desk() {
 
     ${store.data.me.draft ? '<section class="registration-section" id="draftDesk"><h3>Draft</h3><p class="muted">Loading…</p></section>' : ''}
 
-    <section class="registration-section"><h3>Backup</h3>
+    <section class="registration-section" id="deskBackup"><h3>Backup</h3>
       <p>Download every table as one JSON file. Keep a copy somewhere safe each week.</p>
       <a class="promo-link" href="/api/admin/export" download="soul-runner-backup.json">Download data backup</a>
     </section>
@@ -125,8 +135,19 @@ function playoffRows() {
   }).join('');
 }
 
+// After a decision on a claim or registration: fresh league data, the waiting count in the menu,
+// and only the lists that changed. A full redraw would wipe a half-typed news post, rules edit
+// or All-Star lineup.
+async function reloadLists(el, ...lists) {
+  await load();
+  store.nav?.();
+  await Promise.all(lists.map(list => list(el)));
+}
+
 desk.after = async el => {
   pastNote = '';
+  if (flash && $(flash.at, el)) setMsg($(flash.at, el), flash.text, 'ok');
+  flash = null;
   draftDesk($('#draftDesk', el));
   el.addEventListener('change', e => {
     if (e.target.id === 'pastFile') { checkPastFile(el, e.target.files[0]); return; }
@@ -141,8 +162,9 @@ desk.after = async el => {
       t.disabled = true;
       try {
         const done = await api('/api/admin/registrations/approve-players', { method: 'POST' });
-        await store.refresh();
-        setMsg($('#regMsg', document), `Approved ${done.approved} player registration${done.approved === 1 ? '' : 's'}.`, 'ok');
+        await reloadLists(el, loadRegistrations);
+        t.disabled = false;
+        setMsg($('#regMsg', el), `Approved ${done.approved} player registration${done.approved === 1 ? '' : 's'}.`, 'ok');
       } catch (err) {
         t.disabled = false;
         setMsg($('#regMsg', el), err.message, 'error');
@@ -151,24 +173,43 @@ desk.after = async el => {
     }
     const status = t.closest('[data-reg-status]');
     if (status) {
-      await api(`/api/admin/registrations/${status.dataset.id}`, { method: 'PATCH', body: { status: status.dataset.regStatus } });
-      await store.refresh();
+      const { id, regStatus, name, kind } = status.dataset;
+      status.disabled = true;
+      try {
+        await api(`/api/admin/registrations/${id}`, { method: 'PATCH', body: { status: regStatus } });
+        await reloadLists(el, loadRegistrations);
+        setMsg($('#regMsg', el), `${regStatus === 'archived' ? 'Archived' : kind === 'player' ? 'Approved' : 'Marked as handled:'} ${name}.`, 'ok');
+      } catch (err) {
+        status.disabled = false;
+        setMsg($('#regMsg', el), err.message, 'error');
+      }
       return;
     }
     const claim = t.closest('[data-claim-decide]');
     if (claim) {
+      const { id, claimDecide, name, tag, merge } = claim.dataset;
+      if (claimDecide === 'approve' && merge && !confirm(`Merge the profile "${merge}" into "${tag}"? Its games, roster spot and aliases move to ${tag} and the old profile is deleted. This cannot be undone.`)) return;
+      claim.disabled = true;
       try {
-        await api(`/api/admin/claims/${claim.dataset.id}/${claim.dataset.claimDecide}`, { method: 'POST' });
-        await store.refresh();
+        await api(`/api/admin/claims/${id}/${claimDecide}`, { method: 'POST' });
+        await reloadLists(el, loadClaims);
+        setMsg($('#claimDeskMsg', el), claimDecide === 'approve' ? `Approved: ${name} now has the profile ${tag}.` : `Rejected the claim from ${name}.`, 'ok');
       } catch (err) {
+        claim.disabled = false;
         setMsg($('#claimDeskMsg', el), err.message, 'error');
       }
       return;
     }
     const delNews = t.closest('[data-del-news]');
     if (delNews && confirm('Delete this post?')) {
-      await api(`/api/admin/news/${delNews.dataset.delNews}`, { method: 'DELETE' });
-      await store.refresh();
+      try {
+        await api(`/api/admin/news/${delNews.dataset.delNews}`, { method: 'DELETE' });
+        flash = { at: '#newsForm .msg', text: 'Post deleted.' };
+        await store.refresh();
+      } catch (err) {
+        flash = null;
+        setMsg($('#newsForm .msg', el), err.message, 'error');
+      }
       return;
     }
     if (t.closest('[data-past-import], [data-past-relink], [data-past-delete]')) { pastAction(el, t); return; }
@@ -188,18 +229,33 @@ desk.after = async el => {
     e.preventDefault();
     const msg = $('.msg', form) || $('#playoffMsg', el);
     try {
-      if (form.id === 'newsForm') await api('/api/admin/news', { method: 'POST', body: formData(form) });
-      else if (form.id === 'allstarForm') await api('/api/admin/allstar', { method: 'PUT', body: formData(form) });
+      if (form.id === 'newsForm') {
+        await api('/api/admin/news', { method: 'POST', body: formData(form) });
+        flash = { at: '#newsForm .msg', text: 'Published. It is on Tyreek\'s Desk now.' };
+      }
+      // All-Star details and a playoff matchup show what was just typed, so they save without a redraw.
+      else if (form.id === 'allstarForm') {
+        await api('/api/admin/allstar', { method: 'PUT', body: formData(form) });
+        await load();
+        setMsg(msg, 'All-Star details saved.', 'ok');
+        return;
+      }
       else if (form.id === 'rulesForm') {
         await api('/api/admin/rules', { method: 'PUT', body: formData(form) });
         await store.refresh();
         setMsg($('#rulesForm .msg'), 'Rules saved. See them on the Rules page.', 'ok');
         return;
       }
-      else if (form.dataset.series) await api(`/api/admin/series/${form.dataset.series}`, { method: 'PUT', body: formData(form) });
+      else if (form.dataset.series) {
+        await api(`/api/admin/series/${form.dataset.series}`, { method: 'PUT', body: formData(form) });
+        await load();
+        setMsg(msg, `${$('strong', form).textContent} matchup saved.`, 'ok');
+        return;
+      }
       else return;
       await store.refresh();
     } catch (err) {
+      flash = null;
       setMsg(msg, err.message, 'error');
     }
   });
@@ -214,8 +270,8 @@ async function loadClaims(el) {
       <a href="#player/${c.player_id}">${esc(c.tag)}</a> <span class="muted small">(${c.games} game${c.games === 1 ? '' : 's'}) · ${esc(String(c.created_at).slice(0, 10))}</span><br>
       ${c.merge_id ? `<span class="msg">Merge: this account already has the profile <a href="#player/${c.merge_id}">${esc(c.merge_tag)}</a> (${c.merge_games} game${c.merge_games === 1 ? '' : 's'}).
         Approving moves its games, roster spot and aliases onto ${esc(c.tag)}, keeps "${esc(c.merge_tag)}" as an alias, and deletes the old record. This cannot be undone.</span><br>` : ''}
-      <button class="btn-small" data-claim-decide="approve" data-id="${c.id}">${c.merge_id ? 'Approve and merge' : 'Approve'}</button>
-      <button class="btn-ghost btn-small" data-claim-decide="reject" data-id="${c.id}">Reject</button>
+      <button class="btn-small" data-claim-decide="approve" data-id="${c.id}" data-name="${esc(c.discord_name)}" data-tag="${esc(c.tag)}"${c.merge_id ? ` data-merge="${esc(c.merge_tag)}"` : ''}>${c.merge_id ? 'Approve and merge' : 'Approve'}</button>
+      <button class="btn-ghost btn-small" data-claim-decide="reject" data-id="${c.id}" data-name="${esc(c.discord_name)}" data-tag="${esc(c.tag)}">Reject</button>
     </article>`).join('') : '<p class="muted">No claims waiting.</p>';
 }
 
@@ -240,11 +296,12 @@ async function loadRegistrations(el) {
       return `<a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="Stats screenshot ${i + 1} from ${esc(d.discordTag)}" loading="lazy"></a>`;
     }).join('')}</div>` : '';
     const roster = d.roster?.filter(x => x.discordTag).map(x => `${x.slot}: ${x.discordTag}${x.positions ? ` (${x.positions})` : ''}`).join(' · ');
+    const who = `data-id="${r.id}" data-kind="${esc(r.kind)}" data-name="${esc(d.discordTag || d.name || 'registration')}"`;
     return `<article class="reg-card">
       <span class="badge">${esc(signup ? 'PLAYER SIGN-UP' : KIND_LABELS[r.kind] || r.kind.toUpperCase())}</span> <span class="muted small">${esc(r.created_at)} · ${esc(r.status)}</span>
       <dl>${fields}${roster ? `<dt>Roster</dt><dd>${esc(roster)}</dd>` : ''}</dl>${shots}
-      ${r.status !== 'approved' ? `<button class="btn-small" data-reg-status="approved" data-id="${r.id}">${r.kind === 'player' ? 'Approve · add to league players' : 'Mark handled'}</button>` : ''}
-      ${r.status !== 'archived' ? `<button class="btn-ghost btn-small" data-reg-status="archived" data-id="${r.id}">Archive</button>` : ''}
+      ${r.status !== 'approved' ? `<button class="btn-small" data-reg-status="approved" ${who}>${r.kind === 'player' ? 'Approve · add to league players' : 'Mark handled'}</button>` : ''}
+      ${r.status !== 'archived' ? `<button class="btn-ghost btn-small" data-reg-status="archived" ${who}>Archive</button>` : ''}
     </article>`;
   }).join('') : `<p class="muted">No ${filter === 'all' ? '' : `${filter} `}registrations.</p>`;
 }
@@ -260,8 +317,10 @@ async function fillQuarterfinals(el) {
         method: 'PUT', body: { home_team_id: table[hi - 1]?.team.id, away_team_id: table[lo - 1]?.team.id },
       });
     }
+    flash = { at: '#playoffMsg', text: 'Quarterfinals filled from the standings.' };
     await store.refresh();
   } catch (err) {
+    flash = null;
     setMsg(msg, err.message, 'error');
   }
 }

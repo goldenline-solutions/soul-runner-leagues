@@ -95,6 +95,7 @@ test('a number box read several ways: the reading most of them agree on', () => 
   assert.equal(settle('FOULS', ['007', '7']), '7');
 });
 
+// The slow one (about 40 seconds). `npm run test:fast` leaves it out by its name.
 test('the real reader: Tesseract reads the sample cards and real 2K Card stats pages', { timeout: 120_000 }, async () => {
   const { readImage, stopOcr } = await import('../src/ocr.js');
   const screen = (gp, pts, reb, ast, tp, ft, stl, blk, win, fg, tov, pf) => ({
@@ -143,6 +144,13 @@ test('sign-up screenshots are read, and show on the profile once the sign-up is 
     assert.equal(await readWaiting(db, read), 2);
     assert.equal(await readWaiting(db, read), 0, 'a card is read once');
     assert.deepEqual(seen, [40, 60]);
+    // Looking again adds no rows and uses up no ids, also for a card that was removed.
+    await db.run("UPDATE stat_cards SET status = 'removed' WHERE seq = (SELECT MAX(seq) FROM stat_cards)");
+    const nextId = async () => (await db.get("SELECT last_value::int AS n FROM stat_cards_id_seq")).n;
+    const before = await nextId();
+    assert.equal(await readWaiting(db, read), 0);
+    assert.deepEqual([await nextId(), (await db.get('SELECT COUNT(*)::int AS n FROM stat_cards')).n], [before, 2]);
+    await db.run("UPDATE stat_cards SET status = 'unreadable' WHERE status = 'removed'");
     assert.deepEqual((await db.all('SELECT status, mode, player_id FROM stat_cards ORDER BY id')), [
       { status: 'read', mode: 'rec', player_id: null }, { status: 'unreadable', mode: '', player_id: null },
     ]);

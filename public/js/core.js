@@ -28,8 +28,21 @@ export async function api(path, { method = 'GET', body } = {}) {
 // Bootstrap payload plus lookup tables, rebuilt after every write.
 export const store = { data: null };
 
+// Stat rows for a league (/api/stats only), kept for two minutes so moving between league, team,
+// stats and player pages does not fetch them again. Emptied whenever the league data reloads.
+const statsCache = new Map();
+export async function cachedApi(url) {
+  const hit = statsCache.get(url);
+  if (!hit || Date.now() - hit.at > 120e3) {
+    statsCache.set(url, { at: Date.now(), rows: api(url) });
+    statsCache.get(url).rows.catch(() => statsCache.delete(url));
+  }
+  return (await statsCache.get(url).rows).map(r => ({ ...r })); // a copy: callers sort and add to their rows
+}
+
 export async function load() {
   const d = await api('/api/bootstrap');
+  statsCache.clear();
   d.teamById = new Map(d.teams.map(t => [t.id, t]));
   d.weekById = new Map(d.weeks.map(w => [w.id, w]));
   d.seriesById = new Map(d.series.map(s => [s.id, s]));

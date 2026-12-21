@@ -6,13 +6,12 @@
 //   /signup setup   commissioners: choose the channel for new sign-ups
 import { UserError } from '../src/league.js';
 import { signupsToAnnounce, markSignupAnnounced, saveSignupDiscord, LEAGUES } from '../src/signup.js';
-import { savedRoles } from '../src/roster.js';
 import { escapeMd } from '../src/gamenews.js';
+import { EPHEMERAL, SITE_COLOR, siteBase, isCommissioner, replyError, logOnce, clearLog, cachedSetting, saveSetting } from './util.js';
 
 const TICK_MS = 15_000;
-const EPHEMERAL = 64;
-const MANAGE_GUILD = 32n;
 const CHANNEL_KEY = 'signup_channel';
+const CLAIMS_KEY = 'claims_posted_through'; // the highest profile claim id already posted
 
 export const commands = [{
   contexts: [0], integration_types: [0], type: 1, name: 'signup', description: 'Player sign-ups',
@@ -25,8 +24,7 @@ export const commands = [{
 // The sign-up channel: from the settings file, or what /signup setup saved.
 export async function channelId(ctx) {
   if (ctx.signupChannelId) return ctx.signupChannelId;
-  const row = await ctx.db.get('SELECT value FROM settings WHERE key = ?', CHANNEL_KEY);
-  return row ? JSON.parse(row.value) : '';
+  return (await cachedSetting(ctx.db, CHANNEL_KEY)) ?? '';
 }
 
 // The Discord account behind the tag someone typed, when the server has exactly that username.
@@ -56,6 +54,33 @@ export function signupPayload(s, { id = null, siteUrl = '' } = {}) {
   };
 }
 
+// c: a pending profile_claims row with the claimed record's name as `tag`.
+export function claimPayload(c, { siteUrl = '' } = {}) {
+  const url = siteBase({ siteUrl });
+  const lines = [
+    `**Discord:** <@${c.discord_id}> (${escapeMd(c.discord_name)})`,
+    `**Claims the player record:** ${escapeMd(c.tag)}`,
+  ];
+  if (url) lines.push('', `[Approve or reject it in the Commissioner's Desk](${url}/#desk)`);
+  return {
+    embeds: [{ title: '🙋 Profile claim', description: lines.join('\n'), color: SITE_COLOR }],
+    allowedMentions: { parse: [] },   // shows the name without pinging them
+  };
+}
+
+// Profile claims made on the site that have not been posted yet. The first run only notes the
+// newest claim, so claims from before this existed are not all posted at once.
+export async function claimsToPost(db) {
+  const row = await db.get('SELECT value FROM settings WHERE key = ?', CLAIMS_KEY);
+  if (!row) {
+    const { max } = await db.get('SELECT COALESCE(MAX(id), 0)::int AS max FROM profile_claims');
+    await db.run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING', CLAIMS_KEY, JSON.stringify(max));
+    return [];
+  }
+  return db.all(`SELECT c.id, c.discord_id, c.discord_name, p.discord_tag AS tag FROM profile_claims c JOIN players p ON p.id = c.player_id
+    WHERE c.status = 'pending' AND c.id > ? ORDER BY c.id`, Number(JSON.parse(row.value)) || 0);
+}
+
 // Posts every sign-up not posted yet. Each is marked before it is sent, so one that cannot be
 // posted is not tried again forever.
 export async function tick(client, ctx) {
@@ -66,12 +91,18 @@ export async function tick(client, ctx) {
     s.discordId = (await memberId(client, ctx, s.discordTag)) ?? '';
     await saveSignupDiscord(ctx.db, s.id, s.discordId);
   }
+  const claims = await claimsToPost(ctx.db);
   const id = await channelId(ctx);
-  if (!id || !waiting.length) return; // nothing is marked, so they are all posted once a channel is set
+  if (!id || !(waiting.length + claims.length)) return; // nothing is marked, so they are all posted once a channel is set
   const channel = await client.channels.fetch(id);
   for (const s of waiting) {
     await markSignupAnnounced(ctx.db, s.id);
     await channel.send(signupPayload(s, { id: s.discordId || null, siteUrl: ctx.siteUrl }));
+  }
+  // Profile claims wait in the Commissioner's Desk too; this is the heads-up. Marked before sending.
+  for (const c of claims) {
+    await ctx.db.run('UPDATE settings SET value = ? WHERE key = ?', JSON.stringify(c.id), CLAIMS_KEY);
+    await channel.send(claimPayload(c, { siteUrl: ctx.siteUrl }));
   }
 }
 
@@ -81,8 +112,9 @@ async function sync(client, ctx) {
   busy = true;
   try {
     await tick(client, ctx);
+    clearLog('Sign-ups');
   } catch (err) {
-    console.error(`Sign-ups: ${err.message}`);
+    logOnce('Sign-ups', err, 'Sign-ups: the bot cannot see or post in the sign-up channel (/signup setup, or SIGNUP_CHANNEL_ID). Give it View Channel, Send Messages and Embed Links there.');
   } finally {
     busy = false;
   }
@@ -90,17 +122,12 @@ async function sync(client, ctx) {
 
 export async function handle(i, ctx) {
   try {
-    const saved = await savedRoles(ctx.db);
-    const roleId = ctx.commissionerRoleId || saved.commissioner || '';
-    const commissioner = Boolean(i.memberPermissions?.has(MANAGE_GUILD)) || Boolean(roleId && i.member?.roles?.cache?.has(roleId));
-    if (!commissioner) throw new UserError('Only commissioners can do that.', 403);
+    if (!(await isCommissioner(i, ctx))) throw new UserError('Only commissioners can do that.', 403);
     const channel = i.options.getChannel('channel');
-    await ctx.db.run(`INSERT INTO settings (key, value) VALUES (?, ?)
-      ON CONFLICT (key) DO UPDATE SET value = excluded.value`, CHANNEL_KEY, JSON.stringify(channel.id));
+    await saveSetting(ctx.db, CHANNEL_KEY, channel.id);
     await i.reply({ content: `New player sign-ups will be posted in <#${channel.id}>.${ctx.signupChannelId ? ' (SIGNUP_CHANNEL_ID in the settings file still wins over this.)' : ''}`, flags: EPHEMERAL, allowedMentions: { parse: [] } });
   } catch (err) {
-    if (!(err instanceof UserError)) console.error(err);
-    await i.reply({ content: err instanceof UserError ? err.message : 'Something went wrong. Try again.', flags: EPHEMERAL });
+    await replyError(i, err);
   }
   await sync(i.client, ctx);
 }

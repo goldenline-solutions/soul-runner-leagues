@@ -6,10 +6,9 @@ import { UserError } from '../src/league.js';
 import { upsertUser } from '../src/scrim.js';
 import * as solo from '../src/solo.js';
 import { attachmentToDataUrl } from './boxscore.js';
+import { EPHEMERAL, SITE_COLOR, siteBase, isCommissioner, replyError, logOnce, clearLog, saveSetting } from './util.js';
 
 const TICK_MS = 30_000;
-const EPHEMERAL = 64;
-const MANAGE_GUILD = 32n;
 const PRIVATE_THREAD = 12;
 const PREFIX = 'solo:';
 
@@ -42,12 +41,12 @@ const row = (...components) => ({ type: 1, components });
 const who = p => (p.fake ? p.name : `<@${p.discord_id}>`);
 
 // The pinned live queue message: who is waiting, and how many can play each position.
-export function queuePayload(entries) {
+export function queuePayload(entries, { siteUrl = '' } = {}) {
   const lines = entries.map((e, i) => `${i + 1}. ${who({ ...e, name: e.discord_name, fake: solo.FAKE_IDS.includes(e.discord_id) })} · ${e.positions.split(',').join(' / ')} · <t:${unix(e.created_at)}:R>`);
   const counts = solo.POSITIONS.map(p => `${p} ${entries.filter(e => e.positions.split(',').includes(p)).length}`);
   return {
     embeds: [{
-      title: 'Solo queue',
+      title: 'Solo queue', color: SITE_COLOR, ...(siteUrl ? { url: siteBase({ siteUrl }) } : {}),
       description: lines.join('\n') || 'Nobody is waiting. Be the first.',
       fields: [{ name: 'Can play (a game needs 2 of each)', value: counts.join(' · ') }],
       footer: { text: `Your positions are your ${solo.POSITIONS.join(' / ')} roles` },
@@ -60,12 +59,13 @@ export function queuePayload(entries) {
 const roster = (players, side) => players.filter(p => p.side === side).map(p => `**${p.position}** ${who(p)}`).join('\n') || '-';
 
 // One thread message per match status. `players` is solo.matchPlayers().
-export function matchPayload(m, players) {
+export function matchPayload(m, players, { siteUrl = '' } = {}) {
+  const look = { color: SITE_COLOR, ...(siteUrl ? { url: siteBase({ siteUrl }) } : {}) };
   switch (m.status) {
     case 'pending_accept': return {
       content: `${players.filter(p => !p.fake).map(who).join(' ')}\nGame found. Everyone: accept within ${solo.ACCEPT_MINUTES} minutes.`,
       embeds: [{
-        title: `Solo match #${m.id}`,
+        title: `Solo match #${m.id}`, ...look,
         fields: [{ name: 'Team A', value: roster(players, 'A'), inline: true }, { name: 'Team B', value: roster(players, 'B'), inline: true }],
       }],
       components: [row(button('accept', 'Accept', 3), button('decline', 'Decline', 4))],
@@ -79,7 +79,7 @@ export function matchPayload(m, players) {
         '3. When it is over, anyone in the game presses the button for the team that won and uploads the final box score screenshot.',
       ].join('\n'),
       embeds: [{
-        title: `Solo match #${m.id}: report the result`,
+        title: `Solo match #${m.id}: report the result`, ...look,
         fields: [{ name: 'Team A', value: roster(players, 'A'), inline: true }, { name: 'Team B', value: roster(players, 'B'), inline: true }],
         footer: { text: 'The score and player stats are read from the screenshot' },
       }],
@@ -109,8 +109,9 @@ const quiet = (i, content) => i.reply({ content, flags: EPHEMERAL });
 const loud = (i, content) => i.reply({ content, allowedMentions: { parse: [] } });
 // The position roles the member holds in this server.
 const rolePositions = i => solo.positionsFromRoles([...i.member.roles.cache.values()].map(r => r.name));
-const commissioner = i => {
-  if (!i.memberPermissions.has(MANAGE_GUILD)) throw new UserError('Only a commissioner (Manage Server) can do that.', 403);
+// Calling a match off is open to MODERATOR_ROLE_ID too; the test fill is for commissioners.
+const commissioner = async (i, ctx, opts) => {
+  if (!(await isCommissioner(i, ctx, opts))) throw new UserError(`Only a commissioner${opts?.moderators ? ' or moderator' : ''} can do that.`, 403);
 };
 
 async function report(i, { db, ingest, fetchImpl }, user, winner, file) {
@@ -153,13 +154,15 @@ const ACTIONS = {
     }],
   }),
   resultform: (i, ctx, user, winner) => report(i, ctx, user, winner, i.fields.getUploadedFiles('screenshot', true).first()),
-  cancel: async (i, { db }) => {
-    commissioner(i);
+  cancel: async (i, ctx) => {
+    const { db } = ctx;
+    await commissioner(i, ctx, { moderators: true });
     await solo.cancelByThread(db, i.channelId);
     await loud(i, `Match called off by <@${i.user.id}>.`);
   },
-  testfill: async (i, { db }) => {
-    commissioner(i);
+  testfill: async (i, ctx) => {
+    const { db } = ctx;
+    await commissioner(i, ctx);
     const added = await solo.fillWithFakes(db);
     await quiet(i, `${added} fake players are in the solo queue, each able to play any position. Now run \`/solo join\`. `
       + `They never accept, so the match cancels after ${solo.ACCEPT_MINUTES} minutes and they leave the queue.`);
@@ -172,18 +175,19 @@ export async function handle(interaction, ctx) {
     const [key, arg] = interaction.isChatInputCommand() ? [interaction.options.getSubcommand()] : interaction.customId.slice(PREFIX.length).split(':');
     await ACTIONS[key](interaction, ctx, user, arg);
   } catch (err) {
-    if (!(err instanceof UserError)) console.error(err);
-    const content = err instanceof UserError ? err.message : 'Something went wrong. Try again.';
-    await (interaction.deferred ? interaction.editReply({ content }) : interaction.reply({ content, flags: EPHEMERAL }));
+    await replyError(interaction, err);
   }
   await sync(interaction.client, ctx);
 }
 
 // ---------- keeping Discord in line with the database ----------
 
+const HINT = 'Solo queue: the bot cannot see or post in the channel set as SOLO_QUEUE_CHANNEL_ID. '
+  + 'Give it View Channel, Send Messages, Embed Links, Pin Messages, Create Private Threads and Send Messages in Threads there.';
+
 // Runs are chained, so a button press and the timer never work on the same match at once.
 export function sync(client, ctx) {
-  ctx.soloSync = (ctx.soloSync ?? Promise.resolve()).then(() => tick(client, ctx)).catch(err => console.error(err));
+  ctx.soloSync = (ctx.soloSync ?? Promise.resolve()).then(() => tick(client, ctx)).then(() => clearLog('Solo queue'), err => logOnce('Solo queue', err, HINT));
   return ctx.soloSync;
 }
 
@@ -195,8 +199,9 @@ async function tick(client, ctx) {
   for (const m of await solo.matchesToAnnounce(db)) {
     try {
       await announce(client, ctx, m);
-    } catch (err) {
-      console.error(`Solo match ${m.id}: could not post "${m.status}" in Discord. Trying again on the next tick.`, err);
+      clearLog(`Solo match ${m.id}`);
+    } catch (err) { // tried again on the next tick
+      logOnce(`Solo match ${m.id}`, err, `Solo match ${m.id}: could not post "${m.status}" in Discord. ${HINT}`);
     }
   }
   for (const m of await solo.threadsToArchive(db)) {
@@ -220,7 +225,7 @@ async function announce(client, ctx, m) {
     }
   }
   if (thread) {
-    await thread.send(matchPayload(m, players));
+    await thread.send(matchPayload(m, players, ctx));
     if (m.status === 'cancelled') await thread.setArchived(true);
   }
   await solo.markAnnounced(db, m.id, m.status);
@@ -231,7 +236,7 @@ const QUEUE_MESSAGE = 'solo_queue_message';
 // One pinned message in the solo queue channel, edited only when the queue actually changed.
 async function refreshQueueMessage(client, ctx) {
   const { db } = ctx;
-  const payload = queuePayload(await solo.listQueue(db));
+  const payload = queuePayload(await solo.listQueue(db), ctx);
   const json = JSON.stringify(payload);
   if (json === ctx.soloQueueShown) return;
   const channel = await client.channels.fetch(ctx.soloChannelId);
@@ -239,9 +244,10 @@ async function refreshQueueMessage(client, ctx) {
   const edited = saved && await channel.messages.edit(JSON.parse(saved.value), payload).catch(() => null);
   if (!edited) { // first run, or someone deleted the message
     const message = await channel.send(payload);
-    await message.pin();
-    await db.run(`INSERT INTO settings (key, value) VALUES (?, ?)
-      ON CONFLICT (key) DO UPDATE SET value = excluded.value`, QUEUE_MESSAGE, JSON.stringify(message.id));
+    // Saved before pinning: a pin that fails must not make the bot post a new message every tick.
+    await saveSetting(db, QUEUE_MESSAGE, message.id);
+    await message.pin().then(() => clearLog('Solo queue pin'), err => logOnce('Solo queue pin', err,
+      'Solo queue: the live queue message is posted but could not be pinned. Give the bot Pin Messages in the SOLO_QUEUE_CHANNEL_ID channel (a channel holds at most 50 pins), then pin it by hand.'));
   }
   ctx.soloQueueShown = json;
 }

@@ -69,6 +69,12 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
     ['GET', /^\/api\/awards$/, ctx => api.awards(db, ctx.voter().id)],
     ['POST', /^\/api\/awards\/vote$/, async ctx => {
       const voter = ctx.voter();
+      // A browser without the voter cookie is a new voter every time, so new ballots are counted
+      // per network: 20 a day (10 people voting for both awards). Changing a vote is not counted.
+      const cast = await db.get('SELECT 1 AS x FROM award_votes WHERE voter_id = ? AND award = ?', voter.id, String(ctx.body.award));
+      if (!cast && !(await api.rateLimit(db, `vote:${ctx.ip}`, 20, 86400))) {
+        throw new UserError('Too many votes from this network today. Try again tomorrow.', 429);
+      }
       await api.vote(db, voter.id, ctx.body);
       return api.awards(db, voter.id);
     }],
@@ -77,6 +83,10 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
       if (!(await api.rateLimit(db, `register:${ctx.ip}`, 20, 3600))) throw new UserError('Too many submissions. Try again later.', 429);
       if (ctx.body.kind === 'signup') {
         if (!signups) throw new UserError('Player sign-up is not turned on for this site.', 404);
+        // Screenshots are the bulk of what a sign-up stores, so those get a tighter limit.
+        if (Array.isArray(ctx.body.images) && ctx.body.images.length && !(await api.rateLimit(db, `register-img:${ctx.ip}`, 6, 3600))) {
+          throw new UserError('Too many sign-ups with screenshots from this network. Try again in an hour, or send without screenshots.', 429);
+        }
         await signup.saveSignup(db, ctx.body);
         return { ok: true, invite: signup.inviteUrl(env) };
       } else await api.register(db, ctx.body);
@@ -134,14 +144,21 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
       ctx.setCookie(cookie);
       return discord.authorizeUrl(state);
     }, { redirect: true }],
+    // The visitor is on a bare page here, so a login that fails (link expired, cancelled in Discord,
+    // Discord down) goes back to the site, which says so, instead of showing an error response.
     ['GET', /^\/api\/auth\/discord\/callback$/, async ctx => {
-      if (!auth.stateMatches(ctx.cookies, ctx.query.get('state'))) throw new UserError('That login link expired. Start again.', 400);
-      const profile = await discord.profile(ctx.query.get('code'));
-      const user = await scrim.upsertUser(db, { discordId: profile.id, name: profile.username });
-      // The roles they hold in the server right now decide what they may do here (src/access.js).
-      if (discord.roles) await saveRoles(db, user.id, profile.roles);
-      ctx.setCookie(auth.userCookie(user.id));
-      return '/';
+      try {
+        if (!auth.stateMatches(ctx.cookies, ctx.query.get('state'))) throw new UserError('That login link expired. Start again.', 400);
+        const profile = await discord.profile(ctx.query.get('code'));
+        const user = await scrim.upsertUser(db, { discordId: profile.id, name: profile.username });
+        // The roles they hold in the server right now decide what they may do here (src/access.js).
+        if (discord.roles) await saveRoles(db, user.id, profile.roles);
+        ctx.setCookie(auth.userCookie(user.id));
+        return '/';
+      } catch (err) {
+        if (!(err instanceof UserError)) console.error(err);
+        return '/?login=failed';
+      }
     }, { redirect: true }],
     ['POST', /^\/api\/auth\/logout$/, ctx => {
       ctx.setCookie(auth.clearUserCookie);
@@ -237,7 +254,11 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
 
     // The draft: Premier owners pick from free agents who declared and unprotected G-League players.
     // Reading it also moves it along (starts it at its time, picks for a team whose clock ran out).
-    ['GET', /^\/api\/draft$/, async ctx => draft.state(db, { viewer: await ctx.drafter(), since: ctx.query.get('rev') })],
+    // The page asks every 2 seconds: the viewer is looked up only when there is something new to send.
+    ['GET', /^\/api\/draft$/, ctx => {
+      if (!drafting) throw new UserError('The draft is not turned on for this site.', 404);
+      return draft.state(db, { viewer: ctx.drafter, since: ctx.query.get('rev') });
+    }],
     ['POST', /^\/api\/draft\/entry$/, async ctx => draft.setEntry(db, { viewer: await ctx.drafter(), playerId: ctx.body.player_id ? id(ctx.body.player_id) : null, inPool: Boolean(ctx.body.in) })],
     ['PUT', /^\/api\/draft\/protected\/(\d+)$/, async ctx => draft.setProtected(db, { teamId: id(ctx.params[0]), playerIds: ctx.body.player_ids, viewer: await ctx.drafter() })],
     ['PUT', /^\/api\/draft\/queue\/(\d+)$/, async ctx => draft.setQueue(db, { teamId: id(ctx.params[0]), playerIds: ctx.body.player_ids, viewer: await ctx.drafter() })],

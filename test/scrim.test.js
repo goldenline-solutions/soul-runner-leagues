@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { connectLocal } from '../src/db-local.js';
 import { createApp } from '../src/app.js';
 import * as scrim from '../src/scrim.js';
-import scrimBot, { commands, queuePayload } from '../bot/scrim.js';
+import scrimBot, { commands, queuePayload, sync } from '../bot/scrim.js';
 
 const IMAGE = `data:image/png;base64,${Buffer.from('final score').toString('base64')}`;
 const NO_READER = { apiKey: '' };
@@ -213,9 +213,9 @@ function fakeDiscord() {
   return { client, messages, threads: () => [...threads.values()] };
 }
 
-function interaction(client, discordId, { command, customId, options = {}, fields = {}, admin = false }) {
+function interaction(client, discordId, { command, customId, options = {}, fields = {}, admin = false, roles = [], files = {} }) {
   const it = {
-    client, replies: [], modal: null, deferred: false,
+    client, replies: [], modal: null, deferred: false, member: { roles: { cache: new Set(roles) } },
     user: { id: discordId, username: `name-${discordId}` },
     commandName: command?.split(' ')[0], customId,
     isAutocomplete: () => false,
@@ -225,7 +225,7 @@ function interaction(client, discordId, { command, customId, options = {}, field
       getString: k => options[k] ?? null, getInteger: k => options[k] ?? null,
       getAttachment: k => options[k], getUser: k => options[k],
     },
-    fields: { getTextInputValue: k => fields[k] },
+    fields: { getTextInputValue: k => fields[k], getUploadedFiles: k => ({ first: () => files[k] }) },
     memberPermissions: { has: () => admin },
     reply: async p => { it.replies.push(p); },
     deferReply: async () => { it.deferred = true; },
@@ -341,6 +341,98 @@ test('the Join Queue button opens a form; declines and disputes reach the thread
   assert.deepEqual(second.posts.at(-1).allowedMentions, { roles: ['admins'] });
 });
 
+test('host and report buttons: the reporter\'s own score first, mapped to team A and B', async () => {
+  const { db, run, teams, threads } = await botLeague();
+  await run('cap0', { command: 'queue join' });
+  await run('cap1', { command: 'queue join' });
+  await run('cap0', { customId: 'scrim:accept' });
+  await run('cap1', { customId: 'scrim:accept' });
+  const [thread] = threads();
+  assert.deepEqual(buttonIds(thread.posts[1]), ['scrim:host:mine', 'scrim:host:theirs', 'scrim:report']);
+
+  assert.match(text(await run('sub0', { customId: 'scrim:host:mine' })), /Only a captain/);
+  assert.match(text(await run('cap1', { customId: 'scrim:host:theirs' })), /Host recorded/);
+  assert.match(thread.posts[2].content, new RegExp(`\\*\\*${teams[0].name}\\*\\* hosts`)); // cap1's "they" is team A
+  assert.deepEqual(buttonIds(thread.posts[2]), ['scrim:report']);
+
+  const form = await run('cap1', { customId: 'scrim:report' });
+  assert.equal(form.modal.custom_id, 'scrim:reportform');
+  assert.deepEqual(form.modal.components.map(c => [c.label, c.component.custom_id]), [['Your score', 'mine'], ['Their score', 'theirs'], ['Final score screenshot', 'screenshot']]);
+  const shot = { url: 'https://cdn.test/b.png', contentType: 'image/png', size: 100 };
+  assert.match(text(await run('cap1', { customId: 'scrim:reportform', fields: { mine: 'lots', theirs: '64' }, files: { screenshot: shot } })), /whole numbers/);
+  // cap1 is on team B: "Your score" 71 is team B's.
+  assert.match(text(await run('cap1', { customId: 'scrim:reportform', fields: { mine: '71', theirs: ' 64' }, files: { screenshot: shot } })), /reported the result/);
+  const match = (await scrim.listMatches(db))[0];
+  assert.deepEqual([match.team_a_score, match.team_b_score, match.winner_team_id], [64, 71, teams[1].id]);
+  assert.match(thread.posts[3].content, / 64 – 71 /);
+});
+
+test('staff: the commissioner and moderator roles manage teams and confirm results; disputes fall back to the commissioner role', async () => {
+  const { db, ctx, run, teams, threads } = await botLeague();
+  Object.assign(ctx, { adminRoleId: '', commissionerRoleId: 'commish-role', moderatorRoleId: 'mod-role' });
+  const add = roles => run('helper', { command: 'team add', options: { team: String(teams[0].id), user: { id: 'new', username: 'new' } }, roles });
+  assert.match(text(await add(['fan-role'])), /Only commissioners and moderators/);
+  assert.match(text(await add(['mod-role'])), /is on the team/);
+  assert.match(text(await add(['commish-role'])), /is on the team/);
+  assert.match(text(await run('stranger', { command: 'queue join' })), /add you with \/team captain or \/team add/);
+
+  await run('cap0', { command: 'queue join' });
+  await run('cap1', { command: 'queue join' });
+  await run('cap0', { customId: 'scrim:accept' });
+  await run('cap1', { customId: 'scrim:accept' });
+  await run('cap0', { command: 'match report', options: { score_a: 50, score_b: 40, screenshot: { url: 'https://cdn.test/c.png', contentType: 'image/png', size: 100 } } });
+  const first = (await scrim.listMatches(db))[0];
+  assert.match(text(await run('fan', { customId: `scrim:confirm:${first.id}`, roles: ['fan-role'] })), /not on a team/);
+  assert.match(text(await run('mod', { customId: `scrim:confirm:${first.id}`, roles: ['mod-role'] })), /Result confirmed/);
+  assert.equal((await scrim.matchDetail(db, first.id)).status, 'completed');
+
+  await run('cap0', { command: 'queue join' });
+  await run('cap1', { command: 'queue join' });
+  await run('cap0', { customId: 'scrim:accept' });
+  await run('cap1', { customId: 'scrim:accept' });
+  await run('cap1', { command: 'match dispute' });
+  const post = threads()[1].posts.at(-1);
+  assert.match(post.content, /^<@&commish-role> This match is disputed/);
+  assert.deepEqual(post.allowedMentions, { roles: ['commish-role'] });
+});
+
+test('a live queue message that cannot be pinned is still posted once, and the problem is logged once', async () => {
+  const db = await connectLocal();
+  const sent = [];
+  const denied = Object.assign(new Error('Missing Permissions'), { code: 50013 });
+  const channel = {
+    send: async payload => { sent.push(payload); return { id: `m${sent.length}`, pin: async () => { throw denied; } }; },
+    messages: { edit: async id => { if (id !== 'm1') throw new Error('Unknown message'); return {}; } },
+  };
+  const client = { channels: { fetch: async () => channel } };
+  const ctx = { db, queueChannelId: 'queue-channel', siteUrl: 'https://league.test/' };
+  const logs = [], error = console.error;
+  console.error = (...a) => logs.push(a.join(' '));
+  try {
+    await sync(client, ctx);
+    ctx.scrimQueueShown = ''; // as if the queue changed: the saved message is edited, not posted again
+    await sync(client, ctx);
+    assert.equal(sent.length, 1);
+    assert.deepEqual([sent[0].embeds[0].color, sent[0].embeds[0].url], [0x00cfff, 'https://league.test']);
+    assert.equal(logs.length, 1);
+    assert.match(logs[0], /could not be pinned\. Give the bot Pin Messages/);
+
+    // A channel the bot cannot see is one plain line in the log, however many ticks fail.
+    const { logOnce, clearLog } = await import('../bot/util.js');
+    client.channels.fetch = async () => { throw Object.assign(new Error('Missing Access'), { code: 50001 }); };
+    for (let k = 0; k < 3; k++) { ctx.scrimQueueShown = ''; await sync(client, ctx); }
+    assert.equal(logs.length, 2);
+    assert.match(logs[1], /^Scrim queue: the bot cannot see or post in the channel set as SCRIM_QUEUE_CHANNEL_ID\. Give it View Channel/);
+    assert.equal(logOnce('k', new Error('one')), true);
+    assert.equal(logOnce('k', new Error('one')), false);
+    assert.equal(logOnce('k', new Error('two')), true);
+    clearLog('k');
+    assert.equal(logOnce('k', new Error('two')), true);
+  } finally {
+    console.error = error;
+  }
+});
+
 test('a queue joined on the site shows up in Discord on the next tick', async () => {
   const { db, ctx, client, messages, threads } = await botLeague();
   const [a, b] = await db.all("SELECT u.id FROM users u JOIN team_members tm ON tm.user_id = u.id WHERE tm.role = 'captain' ORDER BY u.id");
@@ -392,7 +484,9 @@ test('site: Discord login links the browser to a captain, who can join and leave
   assert.equal(url.origin + url.pathname, 'https://discord.com/oauth2/authorize');
   assert.equal(url.searchParams.get('redirect_uri'), 'https://league.test/api/auth/discord/callback');
   assert.equal(url.searchParams.get('scope'), 'identify');
-  assert.equal((await call('GET', '/api/auth/discord/callback?code=cap0&state=forged', { cookie: start.cookies })).status, 400);
+  // A forged state logs nobody in: the browser goes back to the site, which says the login failed.
+  const forged = await call('GET', '/api/auth/discord/callback?code=cap0&state=forged', { cookie: start.cookies });
+  assert.deepEqual([forged.status, forged.location, /user=/.test(forged.cookies)], [302, '/?login=failed', false]);
 
   assert.equal((await call('POST', '/api/queue')).status, 401);
   assert.equal((await call('POST', '/api/queue', { cookie: 'sr_user=1.9999999999999.forged' })).status, 401);

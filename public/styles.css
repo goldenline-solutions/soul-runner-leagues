@@ -793,6 +793,9 @@ dialog form > button { margin: 14px 8px 0 0; }
 @media (max-width: 720px) {
   main { padding-top: 24px; padding-bottom: 56px; }
   .live-date { display: none; }
+  /* Big enough to hit with a thumb. */
+  .btn-small { min-height: 40px; }
+  .link-btn { padding: 10px 6px; }
   .hero { grid-template-columns: 1fr; padding: 28px 22px 30px; border-radius: 22px; gap: 8px; }
   .hero-art { order: -1; justify-content: flex-start; }
   .hero-logo { width: 104px; border-radius: 22px; }
@@ -1109,6 +1112,7 @@ a.eyebrow:hover, .league-label a:hover { color: #fff; }
   .av-grid tbody th { width: 48px; }
   .av-cell { height: 24px; }
 }
+@media (max-width: 720px) { .av-cell { height: 34px; } } /* phones and small tablets: a box you can tap */
 .chip a { color: inherit; text-decoration: none; }
 .chip a:hover { text-decoration: underline; }
 
@@ -1411,6 +1415,21 @@ table.board { border-collapse: separate; border-spacing: 5px; width: auto; min-w
 /* The way in for new players stands out in the menu; the other forms are a quiet link under it. */
 #nav a.nav-cta { color: var(--cyan); font-weight: 800; }
 #nav a.nav-cta:hover, #nav a.nav-cta.active { color: #fff; }
+/* On a laptop the link row is wider than the screen and scrolls sideways (app.js adds .nav-overflow
+   then). "Register to Play" stays pinned at the right edge, and the other links fade out under it. */
+@media (min-width: 901px) {
+  #nav.nav-overflow {
+    padding-right: 0; scroll-padding-right: calc(var(--gutter) + 160px);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px);
+            mask-image: linear-gradient(90deg, transparent, #000 12px);
+  }
+  #nav.nav-overflow a.nav-cta { position: sticky; right: 0; z-index: 1; margin-left: 20px; padding-right: var(--gutter); background: var(--bg); }
+  #nav.nav-overflow a.nav-cta::before {
+    content: ''; position: absolute; right: 100%; top: 0; bottom: 0; width: 28px; pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--bg));
+  }
+  #nav.nav-overflow a.nav-cta::after { right: var(--gutter); }
+}
 .reg-other { margin-top: 18px; }
 
 /* 2K stat cards on a profile: read from the player's own screenshots, kept apart from league stats. */
@@ -1424,3 +1443,10 @@ table.board { border-collapse: separate; border-spacing: 5px; width: auto; min-w
 .card-list li { display: flex; gap: 6px 12px; flex-wrap: wrap; align-items: baseline; }
 .card-mode-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .card-mode-pick select { padding: 2px 6px; font-size: 12.5px; }
+
+/* Commissioner's Desk: a row of links to the sections of the page. */
+.desk-jump { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0 0 6px; font-size: 13.5px; font-weight: 600; }
+.registration-section[id] { scroll-margin-top: 120px; }
+/* After a registration is sent: what happens next. */
+.signup-next { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 8px; max-width: 720px; }
+.login-note { margin-bottom: 16px; }

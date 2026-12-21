@@ -14,19 +14,21 @@ import scrim from './scrim.js';
 import solo from './solo.js';
 import roster from './roster.js';
 import gamenews from './gamenews.js';
-import scheduleFeature from './schedule.js';
+import scheduleFeature, { channels as scheduleChannels, LEAGUE_CHOICES } from './schedule.js';
 import { schedulingOn, leagueTz } from '../src/schedule.js';
-import draftFeature from './draft.js';
+import draftFeature, { channelId as draftChannel } from './draft.js';
 import { draftOn } from '../src/draft.js';
-import signupFeature from './signup.js';
+import signupFeature, { channelId as signupChannel } from './signup.js';
 import { signupOn } from '../src/signup.js';
 import statCardsFeature from './statcards.js';
 import { statCardsOn } from '../src/statcards.js';
+import { startupReport } from './util.js';
 
 const FEATURES = [boxscore, scrim, solo, roster, gamenews];
 // What the scrim and solo queues need in their channels (the pinned live message, the private match
-// threads), plus Manage Roles for the roster commands.
-const PERMISSIONS = P.ManageRoles | P.ViewChannel | P.SendMessages | P.EmbedLinks | P.PinMessages | P.CreatePrivateThreads | P.SendMessagesInThreads | P.ManageThreads;
+// threads), plus Manage Roles for the roster commands, and Mention Everyone so pings of roles that
+// are not mentionable (team roles, the commissioner role) still notify people.
+const PERMISSIONS = P.ManageRoles | P.ViewChannel | P.SendMessages | P.EmbedLinks | P.PinMessages | P.CreatePrivateThreads | P.SendMessagesInThreads | P.ManageThreads | P.MentionEveryone;
 
 // `node bot/index.js .env.test` runs a second bot from another settings file (npm run bot:test):
 // its own Discord application, server and database. Only that file is read, never .env as well.
@@ -57,7 +59,7 @@ const ctx = {
   queueChannelId: env.SCRIM_QUEUE_CHANNEL_ID || '', adminRoleId: env.SCRIM_ADMIN_ROLE_ID || '',
   soloChannelId: env.SOLO_QUEUE_CHANNEL_ID || '', freeAgentRoleId: env.FREE_AGENT_ROLE_ID || '',
   guildId: env.DISCORD_GUILD_ID || '', rosterChannelId: env.ROSTER_LOG_CHANNEL_ID || '', newsChannelId: env.GAME_NEWS_CHANNEL_ID || '',
-  commissionerRoleId: env.COMMISSIONER_ROLE_ID || '', ownerRoleId: env.OWNER_ROLE_ID || '', captainRoleId: env.CAPTAIN_ROLE_ID || '',
+  commissionerRoleId: env.COMMISSIONER_ROLE_ID || '', moderatorRoleId: env.MODERATOR_ROLE_ID || '', ownerRoleId: env.OWNER_ROLE_ID || '', captainRoleId: env.CAPTAIN_ROLE_ID || '',
   nudgeDaysBefore: /^[0-6]$/.test(env.NUDGE_DAYS_BEFORE ?? '') ? Number(env.NUDGE_DAYS_BEFORE) : 2, nudgeHour: /^([01]?\d|2[0-3])$/.test(env.NUDGE_HOUR ?? '') ? Number(env.NUDGE_HOUR) : 18,
   draftChannelId: env.DRAFT_CHANNEL_ID || '', signupChannelId: env.SIGNUP_CHANNEL_ID || '',
   autoNudge: env.SCHEDULE_NUDGES === '1',
@@ -75,7 +77,36 @@ client.once(Events.ClientReady, async c => {
   console.log(`Invite link: https://discord.com/oauth2/authorize?client_id=${c.application.id}&scope=bot+applications.commands&permissions=${PERMISSIONS}`);
   await registerCommands(c);
   for (const f of FEATURES) f.start?.(c, ctx);
+  await report(c);
 });
+
+// What is on, which channels the bot can use, and settings that quietly weaken something.
+async function report(c) {
+  try {
+    const on = { scheduling: schedulingOn(env), draft: draftOn(env), 'sign-up': signupOn(env), 'stat cards': statCardsOn(env) };
+    const channels = [
+      ['Scrim queue channel (SCRIM_QUEUE_CHANNEL_ID)', ctx.queueChannelId], ['Solo queue channel (SOLO_QUEUE_CHANNEL_ID)', ctx.soloChannelId],
+      ['Transactions channel (ROSTER_LOG_CHANNEL_ID)', ctx.rosterChannelId], ['Game news channel (GAME_NEWS_CHANNEL_ID)', ctx.newsChannelId],
+    ];
+    if (on.scheduling) {
+      const general = await scheduleChannels(ctx);
+      channels.push(['Game time requests channel (/schedule setup)', general.requests], ['Game day channel (/schedule setup)', general.gameday]);
+      for (const l of LEAGUE_CHOICES) { // a league's own channels, when it has any
+        const own = await scheduleChannels(ctx, l.value);
+        if (own.requests && own.requests !== general.requests) channels.push([`Game time requests channel, ${l.name}`, own.requests]);
+        if (own.gameday && own.gameday !== general.gameday) channels.push([`Game day channel, ${l.name}`, own.gameday]);
+      }
+    }
+    if (on.draft) channels.push(['Draft channel (/draft setup)', await draftChannel(ctx)]);
+    if (on['sign-up']) channels.push(['Sign-up channel (/signup setup)', await signupChannel(ctx)]);
+    // The roles the bot pings: the scrim admin role, and each team's role (tip-off reminders, requests, the draft clock).
+    const teamRoles = (await db.all('SELECT discord_role_id FROM teams WHERE discord_role_id IS NOT NULL')).map(t => ['team roles', t.discord_role_id]);
+    const lines = await startupReport(c, ctx, { features: Object.entries(on), channels, roles: [['SCRIM_ADMIN_ROLE_ID', ctx.adminRoleId], ...teamRoles] });
+    console.log(lines.join('\n'));
+  } catch (err) {
+    console.warn(`Startup check skipped: ${err.message}`);
+  }
+}
 
 // With DISCORD_GUILD_ID the commands belong to that one server; without it, to every server the bot is in.
 async function registerCommands(c) {

@@ -3,7 +3,7 @@
 // Names are kept in player_archetypes and written again only when the player's profile changes.
 // Without OPENAI_API_KEY, or when the model fails, the rule-based name is returned instead.
 import { UserError } from './league.js';
-import { stats, playerLog, rateLimit } from './api.js';
+import { stats, playerGames, rateLimit } from './api.js';
 import { totals, derive, mergeByPlayer, rate, archetype } from '../public/js/profile.js';
 
 const NAME_MAX = 40, TAGLINE_MAX = 110;
@@ -66,7 +66,7 @@ export const cleanText = (value, max) => String(value ?? '').replace(/[\r\n\t"â€
 export async function playerArchetype(db, cfg, playerId, leagueId, fetchImpl = fetch) {
   const league = await db.get('SELECT id, name FROM leagues WHERE id = ?', leagueId);
   if (!league) throw new UserError('Unknown league.', 404);
-  const { games } = await playerLog(db, playerId);
+  const { games } = await playerGames(db, playerId);
   const t = { ...totals(games.filter(g => g.league_id === league.id)), player_id: playerId };
   const rated = rate(t, mergeByPlayer(await stats(db, { league: league.id, phase: 'all' })));
   const rule = archetype(rated, t.gp);

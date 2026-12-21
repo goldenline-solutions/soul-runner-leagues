@@ -4,7 +4,7 @@ import * as v from './views.js';
 import { scorer } from './scorer.js';
 import { desk } from './desk.js';
 import { renderTicker } from './ticker.js';
-import { scheduling } from './scheduling.js';
+import { scheduling, leaveScheduling } from './scheduling.js';
 import { history } from './history.js';
 import { draft } from './draft.js';
 
@@ -18,14 +18,14 @@ import { draft } from './draft.js';
 const leaguePage = id => Object.assign(() => v.league(id), { after: el => v.league.after(id, el) });
 
 const PAGES = [
-  ['overview', 'About', v.overview],
+  ['overview', 'About', v.overview, { nav: 'Home' }],
   ['premier', 'Premier League', leaguePage('premier'), { nav: 'Premier' }],
   ['gleague', 'G-League', leaguePage('affiliate')],
   ['premierTeams', 'Premier Teams', () => v.teams('premier'), { nav: 'Teams' }],
   ['gleagueTeams', 'G-League Teams', () => v.teams('affiliate'), { under: 'premierTeams' }],
   ['schedule', 'Premier: Season 1', () => v.schedule('premier'), { nav: 'Schedule' }],
   ['gleagueSchedule', 'G-League: Season 1', () => v.schedule('affiliate'), { under: 'schedule' }],
-  ['scheduling', 'Scheduling', scheduling, { when: () => store.data.me.scheduling }],
+  ['scheduling', 'Scheduling', scheduling, { nav: 'Game Times', when: () => store.data.me.scheduling }],
   // The pre-season draft: shown once a commissioner has set one up (commissioners) or announced it.
   ['draft', 'Draft', draft, { when: () => store.data.me.draft && Boolean(store.data.draft) }],
   ['standings', 'Standings', v.standingsView],
@@ -61,13 +61,20 @@ export async function refresh() {
 }
 store.refresh = refresh;
 store.render = () => render();
+// Only the menus: for when a count in them changed and the page itself must stay as it is.
+let navActive = 'overview';
+store.nav = () => renderNav(navActive);
 
 function renderNav(active) {
+  navActive = active;
   const admin = store.data.me.admin;
   const current = PAGES.find(p => p[0] === active)?.[3]?.under || HIDDEN_UNDER[active] || active;
+  // Claims and registrations waiting for a commissioner (only sent to commissioners).
+  const { pending } = store.data.me;
+  const waiting = (pending?.claims ?? 0) + (pending?.registrations ?? 0);
   const link = ([id, label, , opt = {}], cls = '') => {
-    const on = id === current;
-    return `<a href="#${id}" class="${cls}${opt.cta ? ' nav-cta' : ''}${on ? ' active' : ''}" ${on ? 'aria-current="page"' : ''}>${esc(opt.nav || label)}</a>`;
+    const on = id === current, text = esc(opt.nav || label), n = id === 'desk' ? waiting : 0;
+    return `<a href="#${id}" class="${cls}${opt.cta ? ' nav-cta' : ''}${on ? ' active' : ''}" ${on ? 'aria-current="page"' : ''}${n ? ` aria-label="${text}, ${n} waiting"` : ''}>${text}${n ? ` (${n})` : ''}</a>`;
   };
   const isStaff = p => p[3]?.admin || p[3]?.staff;
   const shown = p => !p[3]?.under && (!p[3]?.when || p[3].when());
@@ -82,20 +89,21 @@ function renderNav(active) {
     ? `<a class="live-chip${cw.live ? ' live' : ''}" href="#schedule"><span class="dot" aria-hidden="true"></span><span class="live-label">${cw.live ? 'This weekend' : 'Up next'} · </span>Weekend ${pad2(cw.week.number)}<span class="live-date"> · ${esc(cw.week.date_label)}</span></a>`
     : '') + (admin ? `<span class="staff-links">${PAGES.filter(isStaff).map(p => link(p, 'staff-link')).join('')}</span>` : '') + `<span class="staff-links">${discordButton('staff-link')}</span>`;
   $('#headerMeta').classList.toggle('has-staff', admin);
+  fitNav();
   if (DESKTOP.matches) $('#nav .active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   const { user, discord_login: discordLogin } = store.data.me;
-  // Team owners log in with Discord to manage their own roster.
+  // Players, team owners and commissioners all use the same Discord login.
   const discord = user
     ? `<span class="muted">Logged in as ${esc(user.name)}</span> · ${store.data.me.player_id ? `<a class="muted" href="#player/${store.data.me.player_id}">My profile</a> · `
       : store.data.me.pending_id ? `<a class="muted" href="#player/${store.data.me.pending_id}">Profile claim waiting for approval</a> · `
         : `<a class="muted" href="${store.data.me.suggest_id ? `#player/${store.data.me.suggest_id}` : '#claim'}">Claim your profile</a> · `}<button class="link-btn" data-discord-logout>Log out</button>`
-    : discordLogin ? `<a class="muted" href="/api/auth/discord">${store.data.me.role_login ? 'Commissioner and team owner login (Discord)' : 'Team owner login (Discord)'}</a>` : '';
+    : discordLogin ? '<a class="muted" href="/api/auth/discord">Log in with Discord</a> <span class="muted small">(players, team owners, commissioners)</span>' : '';
   // A commissioner by Discord role has one login to leave (the Discord one, above); the password
   // session has its own log out.
   const via = store.data.me.admin_via;
   $('#footerAuth').innerHTML = [discord, admin
     ? `<span class="muted">Commissioner mode${via === 'discord' ? ' (Discord role)' : ''}</span>${via === 'discord' ? '' : ' · <button class="link-btn" data-logout>Log out</button>'}`
-    : `<a class="muted" href="#game">Commissioner login</a>${store.data.me.roles_expired ? ' · <a class="muted" href="/api/auth/discord">Log in again to renew your Discord roles</a>' : ''}`].filter(Boolean).join(' · ');
+    : `<a class="muted" href="#game">Commissioner password login</a>${store.data.me.roles_expired ? ' · <a class="muted" href="/api/auth/discord">Log in again to renew your Discord roles</a>' : ''}`].filter(Boolean).join(' · ');
 }
 
 // A chip in the header while a draft is coming up or under way.
@@ -208,6 +216,8 @@ function openRosterEditor(teamId) {
   dialog.onclick = async e => {
     const release = e.target.closest('[data-free-agency]');
     if (!release) return;
+    const tag = store.data.players.find(p => p.id === Number(release.dataset.freeAgency))?.tag || 'this player';
+    if (!confirm(`Send ${tag} to free agency? They leave ${t.name} right away. The bot also changes their Discord roles.`)) return;
     try {
       await api(`/api/admin/teams/${t.id}/free-agency`, { method: 'POST', body: { player_id: Number(release.dataset.freeAgency) } });
       await refresh();
@@ -220,7 +230,7 @@ function openRosterEditor(teamId) {
   const showStaff = staff => {
     $('#staffList').innerHTML = staff.length
       ? `<ol class="roster">${staff.map(st => `<li><span class="pos">${st.role === 'owner' ? 'OWN' : 'CAP'}</span><span>${esc(st.discord_name)}</span>
-        <button type="button" class="btn-ghost btn-small" data-staff-remove="${esc(st.discord_id)}">Remove</button></li>`).join('')}</ol>`
+        <button type="button" class="btn-ghost btn-small" data-staff-remove="${esc(st.discord_id)}" data-name="${esc(st.discord_name)}">Remove</button></li>`).join('')}</ol>`
       : '<p class="muted">No owner or captain set.</p>';
   };
   const staffCall = (path, options) => api(`/api/admin/teams/${t.id}/staff${path}`, options).then(showStaff)
@@ -232,7 +242,7 @@ function openRosterEditor(teamId) {
   };
   $('#staffList').onclick = e => {
     const remove = e.target.closest('[data-staff-remove]');
-    if (remove) staffCall(`/${remove.dataset.staffRemove}`, { method: 'DELETE' });
+    if (remove && confirm(`Remove ${remove.dataset.name} as owner or captain of ${t.name}? The bot also changes their Discord roles.`)) staffCall(`/${remove.dataset.staffRemove}`, { method: 'DELETE' });
   };
   const afterLogo = async text => {
     await refresh(); // re-renders the page behind the dialog with the new logo
@@ -323,7 +333,8 @@ function openRosterManager(teamId, message = '') {
   };
   dialog.onclick = e => {
     const release = e.target.closest('[data-release]');
-    if (release) call('release', { player_id: Number(release.dataset.release) }, 'Released to free agency.');
+    const tag = release && (store.data.players.find(p => p.id === Number(release.dataset.release))?.tag || 'this player');
+    if (release && confirm(`Release ${tag} to free agency? The bot also changes their Discord roles.`)) call('release', { player_id: Number(release.dataset.release) }, `Released ${tag} to free agency.`);
     if (e.target.id === 'signButton') call('sign', { player_id: Number($('#signPlayer').value), slot: $('#signSlot').value }, 'Signed.');
   };
   dialog.onchange = e => {
@@ -335,6 +346,8 @@ function openRosterManager(teamId, message = '') {
 // ---------- global events ----------
 
 document.addEventListener('click', async e => {
+  // Discord sends everyone back to the front page: remember the page they logged in from.
+  if (e.target.closest('a[href="/api/auth/discord"]')) remember(location.hash);
   const scroll = e.target.closest('[data-scroll]');
   if (scroll) {
     e.preventDefault();
@@ -356,16 +369,47 @@ document.addEventListener('click', async e => {
   }
   const manage = e.target.closest('[data-manage-team]');
   if (manage) return openRosterManager(manage.dataset.manageTeam);
-  if (e.target.closest('[data-discord-logout]')) {
-    await api('/api/auth/logout', { method: 'POST', body: {} });
+  const out = e.target.closest('[data-discord-logout], [data-logout]');
+  if (!out) return;
+  const inFooter = Boolean(out.closest('#footerAuth'));
+  try {
+    if (out.matches('[data-discord-logout]')) await api('/api/auth/logout', { method: 'POST', body: {} });
+    else {
+      await api('/api/logout', { method: 'POST', body: {} });
+      location.hash = '#overview';
+    }
     await refresh();
-  }
-  if (e.target.closest('[data-logout]')) {
-    await api('/api/logout', { method: 'POST', body: {} });
-    location.hash = '#overview';
-    await refresh();
+  } catch (err) {
+    // Next to the button that was pressed: the footer, or the top of the page for the header one.
+    const text = `<p class="msg error" role="alert">Could not log out: ${esc(err.message)}</p>`;
+    if (inFooter) $('#footerAuth').insertAdjacentHTML('beforeend', text);
+    else $('#view').insertAdjacentHTML('afterbegin', text);
   }
 });
+
+// The page to come back to after a Discord login, kept for this tab only.
+const AFTER_LOGIN = 'sr-after-login';
+function remember(hash) {
+  try { sessionStorage.setItem(AFTER_LOGIN, hash); } catch { /* storage is off: land on the front page */ }
+}
+function afterLogin() {
+  let back = '';
+  try {
+    back = sessionStorage.getItem(AFTER_LOGIN) || '';
+    sessionStorage.removeItem(AFTER_LOGIN);
+  } catch { /* storage is off */ }
+  if (!back.startsWith('#')) back = '';
+  // The server sends a login that did not finish to /?login=failed.
+  if (new URLSearchParams(location.search).get('login') === 'failed') {
+    // Drop the ?login=failed, and put them back on the page they tried to log in from.
+    const moved = back && !location.hash;
+    window.history.replaceState(null, '', location.pathname + (location.hash || back));
+    if (moved) render();
+    $('#view').insertAdjacentHTML('afterbegin', `<p class="msg error login-note" role="alert">Discord login did not finish. ${store.data.me.discord_login ? '<a href="/api/auth/discord">Try again</a>.' : 'Try again.'}</p>`);
+    return;
+  }
+  if (back && store.data.me.user && back !== location.hash) location.replace(back);
+}
 
 document.addEventListener('change', e => {
   const filter = e.target.closest('[data-team-filter]');
@@ -378,6 +422,15 @@ document.addEventListener('change', e => {
 // Below 901px the nav becomes a full-screen menu behind the hamburger button.
 
 const DESKTOP = matchMedia('(min-width: 901px)');
+
+// On a laptop the link row is wider than the screen and scrolls sideways. Mark it then, so the
+// styles can keep "Register to Play" in view at the right edge.
+function fitNav() {
+  const nav = $('#nav');
+  nav.classList.toggle('nav-overflow', DESKTOP.matches && nav.scrollWidth > nav.clientWidth + 1);
+}
+window.addEventListener('resize', fitNav);
+document.fonts?.ready.then(fitNav); // the links get wider once the real font is in
 
 function setMenu(open) {
   const header = $('.site-header'), toggle = $('#menuToggle');
@@ -400,12 +453,20 @@ document.addEventListener('keydown', e => {
 });
 DESKTOP.addEventListener('change', e => { if (e.matches && menuOpen()) setMenu(false); });
 
-window.addEventListener('hashchange', () => {
+let restoring = false; // true while the address is being put back after "stay on this page"
+window.addEventListener('hashchange', e => {
   if (!store.data) return; // still loading; the first render picks up the new hash
+  if (restoring) { restoring = false; return; }
+  // Unsaved availability: ask first, and on "Cancel" put the address back without redrawing.
+  if (e.oldURL && e.oldURL !== e.newURL && !leaveScheduling()) {
+    restoring = true;
+    location.replace(e.oldURL);
+    return;
+  }
   render();
   window.scrollTo(0, 0);
 });
 
-refresh().catch(err => {
+refresh().then(afterLogin).catch(err => {
   $('#view').innerHTML = `<div class="panel"><h2>Couldn't load the league</h2><p>${esc(err.message)}</p></div>`;
 });

@@ -251,10 +251,13 @@ export async function readCard(seen) {
 // ---------- the queue (bot/statcards.js) ----------
 
 // Sign-up screenshots that are not cards yet become waiting cards, and cards of an approved
-// sign-up are tied to its player record.
+// sign-up are tied to its player record. Only pictures with no card are inserted: a row that
+// runs into ON CONFLICT still uses up an id, and this runs on every tick. (A removed card is
+// still a row, so it is not queued again.)
 export async function queueSignupCards(db) {
   await db.run(`INSERT INTO stat_cards (registration_id, seq, mime)
     SELECT i.registration_id, i.seq, i.mime FROM registration_images i
+    WHERE NOT EXISTS (SELECT 1 FROM stat_cards c WHERE c.registration_id = i.registration_id AND c.seq = i.seq)
     ON CONFLICT DO NOTHING`);
   const loose = await db.all(`SELECT DISTINCT r.id, r.data FROM stat_cards c
     JOIN registrations r ON r.id = c.registration_id

@@ -46,18 +46,26 @@ async function getSetting(db, key) {
 // drafting: the draft page is on (src/draft.js).
 export async function bootstrap(db, { admin, userId = null, discordLogin = false, roleTeams = [], roleLogin = false, adminVia = admin ? 'password' : null, rolesExpired = false, scheduling = null, drafting = false, signup = false }) {
   const user = userId ? await db.get('SELECT discord_id, discord_name FROM users WHERE id = ?', userId) : null;
-  // The teams this person owns: they can manage those rosters on the site. Captains cannot.
-  const manages = user ? [...new Set([...(await db.all("SELECT team_id FROM team_staff WHERE discord_id = ? AND role = 'owner'", user.discord_id)).map(r => r.team_id), ...roleTeams])] : [];
-  // The teams whose games they schedule: owners and captains.
-  const schedules = scheduling && user ? await schedulingTeams(db, { discordId: user.discord_id, teams: scheduling.staffTeams }) : [];
-  // Their claimed profile, or (before claiming) an unclaimed record with their Discord name to suggest.
-  const claimed = user ? await db.get('SELECT id FROM players WHERE discord_id = ?', user.discord_id) : null;
-  // An account with a profile can still ask for a second record (approving merges the two).
-  const pending = user
-    ? await db.get("SELECT player_id FROM profile_claims WHERE discord_id = ? AND status = 'pending'", user.discord_id) : null;
-  const suggest = user && !claimed && !pending
-    ? await db.get('SELECT id FROM players WHERE discord_id IS NULL AND lower(discord_tag) = lower(?)', user.discord_name) : null;
-  const [leagues, teams, roster, weeks, series, games, players, news, allstar, rules, pastSeasons] = await Promise.all([
+  const count = sql => db.get(`SELECT COUNT(*)::int AS n FROM ${sql}`).then(r => r.n);
+  // Everything else is read at the same time: one wait, not one per query.
+  const [owned, schedules, claimed, pending, named, waiting, draft,
+    leagues, teams, roster, weeks, series, games, players, news, allstar, rules, pastSeasons] = await Promise.all([
+    // The teams this person owns: they can manage those rosters on the site. Captains cannot.
+    user ? db.all("SELECT team_id FROM team_staff WHERE discord_id = ? AND role = 'owner'", user.discord_id) : [],
+    // The teams whose games they schedule: owners and captains.
+    scheduling && user ? schedulingTeams(db, { discordId: user.discord_id, teams: scheduling.staffTeams }) : [],
+    // Their claimed profile, or (before claiming) an unclaimed record with their Discord name to suggest.
+    user ? db.get('SELECT id FROM players WHERE discord_id = ?', user.discord_id) : null,
+    // An account with a profile can still ask for a second record (approving merges the two).
+    user ? db.get("SELECT player_id FROM profile_claims WHERE discord_id = ? AND status = 'pending'", user.discord_id) : null,
+    user ? db.get('SELECT id FROM players WHERE discord_id IS NULL AND lower(discord_tag) = lower(?)', user.discord_name) : null,
+    // Commissioners: what is waiting for them in the desk (the same rows the desk lists).
+    admin ? Promise.all([
+      count("profile_claims c JOIN players p ON p.id = c.player_id WHERE c.status = 'pending'"),
+      count("registrations WHERE status = 'new'"),
+    ]) : null,
+    // The pre-season draft, once a commissioner has announced it: { id, name, status, starts_at }.
+    drafting ? draftSummary(db, { commissioner: Boolean(admin) }) : null,
     db.all('SELECT * FROM leagues ORDER BY sort'),
     db.all('SELECT * FROM teams ORDER BY name'),
     db.all(`SELECT rs.team_id, rs.slot, p.id AS player_id, p.discord_tag AS tag
@@ -73,6 +81,8 @@ export async function bootstrap(db, { admin, userId = null, discordLogin = false
     getSetting(db, 'rules'),
     listPastSeasons(db),
   ]);
+  const manages = user ? [...new Set([...owned.map(r => r.team_id), ...roleTeams])] : [];
+  const suggest = claimed || pending ? null : named;
   return {
     leagues, teams, roster, weeks, series, games, players, news, allstar, rules,
     me: {
@@ -82,9 +92,10 @@ export async function bootstrap(db, { admin, userId = null, discordLogin = false
       player_id: claimed?.id ?? null, pending_id: pending?.player_id ?? null, suggest_id: suggest?.id ?? null,
       scheduling: Boolean(scheduling), schedules, draft: Boolean(drafting),
       signup: Boolean(signup), // the Registration page has the player sign-up form (src/signup.js)
+      // Commissioners only: open profile claims and new registrations, for the menu.
+      ...(waiting ? { pending: { claims: waiting[0], registrations: waiting[1] } } : {}),
     },
-    // The pre-season draft, once a commissioner has announced it: { id, name, status, starts_at }.
-    draft: drafting ? await draftSummary(db, { commissioner: Boolean(admin) }) : null,
+    draft,
     league_tz: scheduling?.tz ?? null,
     // Finished seasons imported from another site (src/pastseason.js).
     past_seasons: pastSeasons,
@@ -113,7 +124,8 @@ export async function stats(db, { league, phase }) {
     GROUP BY p.id, t.id`, league);
 }
 
-export async function playerLog(db, id) {
+// A player and their box score lines. The archetype and the scouting report need only this much.
+export async function playerGames(db, id) {
   const player = await db.get('SELECT id, discord_tag AS tag, photo_version FROM players WHERE id = ?', id);
   if (!player) throw new UserError('Player not found.', 404);
   const games = await db.all(`SELECT b.*, g.game_number, g.home_score, g.away_score, g.forfeit, g.series_id,
@@ -123,6 +135,11 @@ export async function playerLog(db, id) {
     JOIN series s ON s.id = g.series_id
     LEFT JOIN weeks w ON w.id = s.week_id
     WHERE b.player_id = ? ORDER BY s.league_id, w.number, g.game_number`, id);
+  return { player, games };
+}
+
+export async function playerLog(db, id) {
+  const { player, games } = await playerGames(db, id);
   const aliases = await db.all('SELECT id, alias FROM player_aliases WHERE player_id = ? ORDER BY lower(alias)', id);
   return { player, games, aliases, past: await playerPast(db, id) };
 }
@@ -168,6 +185,9 @@ export async function removeAlias(db, playerId, actor, aliasId) {
 // Same rule as aliases: the profile's owner or the commissioner. The browser shrinks the picture
 // to 640 px before upload.
 export const PHOTO_MAX_BYTES = 1_000_000;
+// ?v=N URLs (photos and team logos) change on every upload, so they can be cached for good.
+// s-maxage: the host's CDN keeps them too, so a repeat view does not reach the database.
+const VERSIONED_CACHE = 'public, max-age=31536000, s-maxage=31536000, immutable';
 
 export async function savePlayerPhoto(db, playerId, actor, body) {
   await ownProfile(db, playerId, actor);
@@ -196,7 +216,7 @@ export async function deletePlayerPhoto(db, playerId, actor) {
 export async function readPlayerPhoto(db, id, versioned) {
   const row = await db.get('SELECT mime, image FROM player_photos WHERE player_id = ?', id);
   if (!row) throw new UserError('No photo for this player.', 404);
-  return { mime: row.mime, data: Buffer.from(row.image), cache: versioned ? 'public, max-age=31536000, immutable' : 'public, max-age=300' };
+  return { mime: row.mime, data: Buffer.from(row.image), cache: versioned ? VERSIONED_CACHE : 'public, max-age=300' };
 }
 
 export async function awards(db, voter) {
@@ -332,8 +352,7 @@ export async function deleteTeamLogo(db, id) {
 export async function readTeamLogo(db, id, versioned) {
   const row = await db.get('SELECT mime, image FROM team_logos WHERE team_id = ?', id);
   if (!row) throw new UserError('No logo for this team.', 404);
-  // ?v=N URLs change on every upload, so they can be cached for good.
-  return { mime: row.mime, data: Buffer.from(row.image), cache: versioned ? 'public, max-age=31536000, immutable' : 'public, max-age=300' };
+  return { mime: row.mime, data: Buffer.from(row.image), cache: versioned ? VERSIONED_CACHE : 'public, max-age=300' };
 }
 
 export async function updateTeam(db, id, body) {

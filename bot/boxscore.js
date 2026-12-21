@@ -8,9 +8,10 @@
 import { UserError } from '../src/league.js';
 import { ingestScreenshot, storedDraft } from '../src/ingest.js';
 import { recordGame } from '../src/api.js';
+import { EPHEMERAL, isCommissioner } from './util.js';
 
 const PREFIX = 'box:';
-const EPHEMERAL = 64;
+const STAFF = { moderators: true }; // reading and saving box scores is open to MODERATOR_ROLE_ID too
 const SAVED_ROOM = 300; // kept free under the message limit for the "Saved" line
 const MANAGE_GUILD = String(1 << 5); // who sees the commands by default; change in Server Settings -> Integrations
 const GUILD_ONLY = { contexts: [0], integration_types: [0], default_member_permissions: MANAGE_GUILD };
@@ -124,10 +125,11 @@ export function readingPayload(r, opts) {
 
 // The Save button. Saving creates any player the league doesn't know yet, so with unknown names the
 // first press only swaps the button for one that says so.
-async function save(interaction, { db, siteUrl = '' }) {
+async function save(interaction, ctx) {
+  const { db, siteUrl = '' } = ctx;
   const [action, shotId, seriesId, gameNumber] = interaction.customId.slice(PREFIX.length).split(':');
-  if (!interaction.memberPermissions?.has(BigInt(MANAGE_GUILD))) {
-    return interaction.reply({ content: 'Only members with Manage Server can save games.', flags: EPHEMERAL });
+  if (!(await isCommissioner(interaction, ctx, STAFF))) {
+    return interaction.reply({ content: 'Only members with Manage Server, or the commissioner or moderator role, can save games.', flags: EPHEMERAL });
   }
   await interaction.deferUpdate();
   const draft = await storedDraft(db, Number(shotId), Number(seriesId));
@@ -166,6 +168,10 @@ export async function handle(interaction, ctx) {
       return interaction.deferred || interaction.replied
         ? interaction.followUp({ content, flags: EPHEMERAL }) : interaction.reply({ content, flags: EPHEMERAL });
     }
+  }
+  // Discord shows these commands to Manage Server by default; whoever else is let in must be staff.
+  if (!(await isCommissioner(interaction, ctx, STAFF))) {
+    return interaction.reply({ content: 'Only commissioners and moderators can read box scores.', flags: EPHEMERAL });
   }
   await interaction.deferReply(); // a reading takes 10 seconds to a few minutes
   try {

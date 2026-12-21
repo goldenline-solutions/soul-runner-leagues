@@ -14,15 +14,15 @@
 // time and makes the pick for a team whose clock ran out, even when nobody has the page open.
 import { UserError } from '../src/league.js';
 import * as draft from '../src/draft.js';
-import { savedRoles } from '../src/roster.js';
 import { escapeMd } from '../src/gamenews.js';
 import { positionsFromRoles } from '../src/solo.js';
+import { EPHEMERAL, isCommissioner, replyError, logOnce, clearLog, cachedSetting, saveSetting } from './util.js';
 
-const TICK_MS = 5_000;
+const TICK_MS = 5_000;       // while a draft is open, live or paused
+const IDLE_TICK_MS = 60_000; // no draft, one still being set up, or one that is over
+const BUSY = ['open', 'live', 'paused'];
 const POSITIONS_MS = 120_000;
 const SOON_MS = 3600e3;
-const EPHEMERAL = 64;
-const MANAGE_GUILD = 32n;
 const CHANNEL_KEY = 'draft_channel';
 
 const sub = (name, description, options = []) => ({ type: 1, name, description, options });
@@ -46,8 +46,7 @@ const teamName = async (db, id) => (await db.get('SELECT name FROM teams WHERE i
 // The draft channel: from .env, or what /draft setup saved.
 export async function channelId(ctx) {
   if (ctx.draftChannelId) return ctx.draftChannelId;
-  const row = await ctx.db.get('SELECT value FROM settings WHERE key = ?', CHANNEL_KEY);
-  return row ? JSON.parse(row.value) : '';
+  return (await cachedSetting(ctx.db, CHANNEL_KEY)) ?? '';
 }
 
 // ---------- what gets posted ----------
@@ -129,6 +128,7 @@ const mark = (db, id, column) => db.run(`UPDATE drafts SET ${column} = true WHER
 export async function tick(client, ctx, now = new Date()) {
   await draft.advance(ctx.db, now);
   let d = await draft.currentDraft(ctx.db);
+  ctx.draftBusy = Boolean(d && BUSY.includes(d.status)); // start() ticks fast only while this is true
   if (!d || d.status === 'setup') return;
   const id = await channelId(ctx);
   if (!id) return; // nothing is marked, so it is all announced once a channel is set
@@ -159,6 +159,7 @@ export async function tick(client, ctx, now = new Date()) {
     await channel.send(pickPayload(k, { stats: k.player_id ? await draft.statsFor(ctx.db, k.player_id) : null, siteUrl: ctx.siteUrl }));
   }
   d = await draft.currentDraft(ctx.db);
+  ctx.draftBusy = BUSY.includes(d.status);
   if (d.status === 'live' && d.current_pick && d.clock_pinged_pick !== d.current_pick) {
     await ctx.db.run('UPDATE drafts SET clock_pinged_pick = ? WHERE id = ?', d.current_pick, d.id);
     const turn = draft.turnOf(d, d.current_pick);
@@ -188,26 +189,21 @@ export async function syncPositions(client, ctx) {
   return draft.savePositions(ctx.db, found);
 }
 
+const HINT = 'Draft: the bot cannot see or post in the draft channel (/draft setup, or DRAFT_CHANNEL_ID). Give it View Channel, Send Messages and Embed Links there.';
+
 // Runs are chained, so the timer never posts the same thing twice.
 export function sync(client, ctx) {
-  ctx.draftSync = (ctx.draftSync ?? Promise.resolve()).then(() => tick(client, ctx)).catch(err => console.error(err));
+  ctx.draftSync = (ctx.draftSync ?? Promise.resolve()).then(() => tick(client, ctx)).then(() => clearLog('Draft'), err => logOnce('Draft', err, HINT));
   return ctx.draftSync;
 }
 
 // ---------- commands ----------
 
-async function isCommissioner(i, ctx) {
-  const saved = await savedRoles(ctx.db);
-  const roleId = ctx.commissionerRoleId || saved.commissioner || '';
-  return Boolean(i.memberPermissions?.has(MANAGE_GUILD)) || Boolean(roleId && i.member?.roles?.cache?.has(roleId));
-}
-
 const ACTIONS = {
   'draft setup': async (i, ctx) => {
     if (!(await isCommissioner(i, ctx))) throw new UserError('Only commissioners can do that.', 403);
     const channel = i.options.getChannel('channel');
-    await ctx.db.run(`INSERT INTO settings (key, value) VALUES (?, ?)
-      ON CONFLICT (key) DO UPDATE SET value = excluded.value`, CHANNEL_KEY, JSON.stringify(channel.id));
+    await saveSetting(ctx.db, CHANNEL_KEY, channel.id);
     await quiet(i, `Draft announcements and picks will be posted in <#${channel.id}>.${ctx.draftChannelId ? ' (DRAFT_CHANNEL_ID in the settings file still wins over this.)' : ''}`);
   },
   'draft status': async (i, ctx) => {
@@ -225,9 +221,7 @@ export async function handle(interaction, ctx) {
   try {
     await ACTIONS[`${interaction.commandName} ${interaction.options.getSubcommand()}`](interaction, ctx);
   } catch (err) {
-    if (!(err instanceof UserError)) console.error(err);
-    const content = err instanceof UserError ? err.message : 'Something went wrong. Try again.';
-    await (interaction.deferred || interaction.replied ? interaction.editReply({ content }) : interaction.reply({ content, flags: EPHEMERAL }));
+    await replyError(interaction, err);
   }
   await sync(interaction.client, ctx);
 }
@@ -236,8 +230,9 @@ export function start(client, ctx) {
   channelId(ctx).then(id => {
     if (!id) console.warn('No draft channel is set: the draft works on the site, but nothing is posted in Discord. Run /draft setup, or set DRAFT_CHANNEL_ID.');
   }).catch(() => {});
-  sync(client, ctx);
-  setInterval(() => sync(client, ctx), TICK_MS);
+  // Every 5 seconds while a draft is open, live or paused (the pick clock); once a minute otherwise.
+  const loop = () => sync(client, ctx).then(() => setTimeout(loop, ctx.draftBusy ? TICK_MS : IDLE_TICK_MS));
+  loop();
   let warned = false;
   const positions = () => syncPositions(client, ctx).catch(err => {
     if (!warned) console.warn(`Could not read position roles for the draft (${err.message}). The bot needs Server Members Intent: Discord Developer Portal → your app → Bot → Privileged Gateway Intents.`);

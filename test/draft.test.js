@@ -260,6 +260,9 @@ test('the site: off without DRAFT=1, hidden while being set up, and owners pick 
   try {
     // Still being set up: the public sees nothing, the commissioner sees it.
     assert.equal((await on.call('GET', '/api/draft')).json.draft, null);
+    const hidden = (await on.call('GET', '/api/draft', 'admin')).json.draft.rev;
+    assert.deepEqual(Object.keys((await on.call('GET', `/api/draft?rev=${hidden}`, 'ownerA')).json).sort(), ['draft', 'now'], 'not even that it is unchanged');
+    assert.equal((await on.call('GET', `/api/draft?rev=${hidden}`, 'admin')).json.unchanged, true);
     assert.equal((await on.call('GET', '/api/bootstrap')).json.draft, null);
     assert.equal((await on.call('GET', '/api/draft', 'admin')).json.draft.status, 'setup');
     assert.equal((await on.call('POST', '/api/admin/draft/open', 'ownerA')).status, 401);

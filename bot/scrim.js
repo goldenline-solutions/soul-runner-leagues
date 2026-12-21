@@ -8,10 +8,9 @@
 import { UserError } from '../src/league.js';
 import * as scrim from '../src/scrim.js';
 import { attachmentToDataUrl } from './boxscore.js';
+import { EPHEMERAL, MANAGE_GUILD, SITE_COLOR, siteBase, isCommissioner, commissionerRoleId, replyError, logOnce, clearLog, saveSetting } from './util.js';
 
 const TICK_MS = 30_000;
-const EPHEMERAL = 64;
-const MANAGE_GUILD = 32n;
 const PRIVATE_THREAD = 12;
 const GUILD_ONLY = { contexts: [0], integration_types: [0] };
 const PREFIX = 'scrim:';
@@ -22,7 +21,7 @@ const USER = { type: 6, name: 'user', description: 'Discord member', required: t
 
 export const commands = [
   {
-    ...GUILD_ONLY, type: 1, name: 'queue', description: 'Team scrim queue',
+    ...GUILD_ONLY, type: 1, name: 'queue', description: 'Team scrim queue: for scrim team captains',
     options: [
       sub('join', 'Put your team in the queue (captains only)', [
         { type: 3, name: 'mode', description: 'scrim is unrated (default), ranked counts', choices: scrim.MODES.map(m => ({ name: m, value: m })) },
@@ -37,7 +36,7 @@ export const commands = [
     ],
   },
   {
-    ...GUILD_ONLY, type: 1, name: 'match', description: 'Your current scrim match',
+    ...GUILD_ONLY, type: 1, name: 'match', description: 'Your current scrim match: for scrim team captains',
     options: [
       sub('accept', 'Accept the match you were paired into'),
       sub('decline', 'Decline the match you were paired into'),
@@ -55,7 +54,7 @@ export const commands = [
     ],
   },
   {
-    ...GUILD_ONLY, type: 1, name: 'team', description: 'Scrim team captains and members', default_member_permissions: String(MANAGE_GUILD),
+    ...GUILD_ONLY, type: 1, name: 'team', description: 'Commissioners and moderators: scrim team captains and members', default_member_permissions: String(MANAGE_GUILD),
     options: [
       sub('captain', 'Make someone a captain of a team', [TEAM, USER]),
       sub('add', 'Add a player or sub to a team', [TEAM, USER, {
@@ -81,11 +80,11 @@ const mentions = (members, pick = () => true) => members.filter(pick).map(u => `
 const isCaptain = u => u.role === 'captain';
 
 // The pinned live queue message. Waiting times are Discord timestamps, so they count up on their own.
-export function queuePayload(entries) {
+export function queuePayload(entries, { siteUrl = '' } = {}) {
   const lines = entries.map((e, i) => `${i + 1}. **${e.team}** · ${label(e)} · waiting since <t:${unix(e.created_at)}:R>`);
   return {
     embeds: [{
-      title: 'Scrim queue',
+      title: 'Scrim queue', color: SITE_COLOR, ...(siteUrl ? { url: siteBase({ siteUrl }) } : {}),
       description: lines.join('\n') || 'Nobody is waiting. Be the first.',
       footer: { text: 'Captains: press Join Queue, or use /queue join' },
     }],
@@ -94,7 +93,7 @@ export function queuePayload(entries) {
 }
 
 // One thread message per match status. `members` is scrim.matchMembers().
-export function matchPayload(m, members, { adminRoleId = '', siteUrl = '' } = {}) {
+export function matchPayload(m, members, { adminRoleId = '', commissionerRole = '', siteUrl = '' } = {}) {
   const captains = mentions(members, isCaptain);
   const ping = { users: members.filter(isCaptain).map(u => u.discord_id) };
   const score = `**${m.team_a}** ${m.team_a_score} – ${m.team_b_score} **${m.team_b}**`;
@@ -102,7 +101,7 @@ export function matchPayload(m, members, { adminRoleId = '', siteUrl = '' } = {}
     case 'pending_accept': return {
       content: `${captains}\nMatch found. Both captains: accept within ${scrim.ACCEPT_MINUTES} minutes.`,
       embeds: [{
-        title: `${m.team_a} vs ${m.team_b}`,
+        title: `${m.team_a} vs ${m.team_b}`, color: SITE_COLOR, ...(siteUrl ? { url: siteBase({ siteUrl }) } : {}),
         fields: [
           { name: 'Team A', value: m.team_a, inline: true },
           { name: 'Team B', value: m.team_b, inline: true },
@@ -115,14 +114,16 @@ export function matchPayload(m, members, { adminRoleId = '', siteUrl = '' } = {}
     case 'accepted': return {
       content: [
         'Both teams accepted. From here it is on you:',
-        '1. Decide who hosts the lobby, then record it with `/match host`.',
+        '1. Decide who hosts the lobby, then a captain presses **We host** or **They host** (or uses `/match host`).',
         '2. Swap gamertags in this thread and set up the game.',
-        `3. When it is over, one captain runs \`/match report\` with the score and a screenshot. \`score_a\` is ${m.team_a}, \`score_b\` is ${m.team_b}.`,
+        `3. When it is over, one captain presses **Report result**, or runs \`/match report\` with the score and a screenshot. \`score_a\` is ${m.team_a}, \`score_b\` is ${m.team_b}.`,
         '4. The other captain confirms it.',
       ].join('\n'),
+      components: [row(button('host:mine', 'We host', 1), button('host:theirs', 'They host', 2), button('report', 'Report result', 3))],
     };
     case 'in_progress': return {
-      content: `**${m.host_team_id === m.team_a_id ? m.team_a : m.team_b}** hosts. Report the result here with \`/match report\` when you are done.`,
+      content: `**${m.host_team_id === m.team_a_id ? m.team_a : m.team_b}** hosts. Report the result here with the button or \`/match report\` when you are done.`,
+      components: [row(button('report', 'Report result', 3))],
     };
     case 'awaiting_result': return {
       content: `${captains}\nResult reported: ${score}. The other team's captain confirms or disputes it.`,
@@ -131,10 +132,13 @@ export function matchPayload(m, members, { adminRoleId = '', siteUrl = '' } = {}
       allowedMentions: ping,
     };
     case 'completed': return { content: `Final: ${score}. Confirmed. This thread is archived in 24 hours.` };
-    case 'disputed': return {
-      content: `${adminRoleId ? `<@&${adminRoleId}> ` : ''}This match is disputed. A commissioner will sort it out here.`,
-      allowedMentions: { roles: adminRoleId ? [adminRoleId] : [] },
-    };
+    case 'disputed': {
+      const roleId = adminRoleId || commissionerRole; // no scrim admin role set: the commissioners are called
+      return {
+        content: `${roleId ? `<@&${roleId}> ` : ''}This match is disputed. A commissioner will sort it out here.`,
+        allowedMentions: { roles: roleId ? [roleId] : [] },
+      };
+    }
     default: return { // cancelled
       content: `Match cancelled: ${m.cancel_reason}. A team that did its part is back in the queue; the other is out and can rejoin.`,
     };
@@ -142,7 +146,7 @@ export function matchPayload(m, members, { adminRoleId = '', siteUrl = '' } = {}
 }
 
 function statusText({ team, entry, match }) {
-  if (!team) return "You're not on a team yet. Ask a commissioner to add you.";
+  if (!team) return "You're not on a team yet. A commissioner must add you with /team captain or /team add.";
   if (match) {
     const where = match.discord_thread_id ? ` Thread: <#${match.discord_thread_id}>` : '';
     return `**${team.name}**: match ${match.team_a} vs ${match.team_b} (${label(match)}), status \`${match.status}\`.${where}`;
@@ -157,6 +161,7 @@ const joinedText = ({ team, entry, match }) => (match
 
 // ---------- commands, buttons, the modal ----------
 
+const STAFF = { moderators: true }; // scrim teams and result confirms are open to MODERATOR_ROLE_ID too
 const quiet = (i, content) => i.reply({ content, flags: EPHEMERAL });
 const loud = (i, content) => i.reply({ content, allowedMentions: { parse: [] } });
 const teamId = i => Number(i.options.getString('team')); // autocomplete sends the team id
@@ -173,7 +178,7 @@ const ACTIONS = {
   }))),
   'queue leave': async (i, { db }, user) => quiet(i, `**${(await scrim.leaveQueue(db, user.id)).team.name}** left the queue.`),
   'queue status': async (i, { db }, user) => quiet(i, statusText(await scrim.queueStatus(db, user.id))),
-  'queue list': async (i, { db }) => i.reply({ embeds: queuePayload(await scrim.listQueue(db)).embeds, flags: EPHEMERAL }),
+  'queue list': async (i, { db, siteUrl }) => i.reply({ embeds: queuePayload(await scrim.listQueue(db), { siteUrl }).embeds, flags: EPHEMERAL }),
 
   // The Join Queue button opens a form, so nobody has to remember the command options.
   join: i => i.showModal({
@@ -202,6 +207,35 @@ const ACTIONS = {
     await scrim.setHost(db, user.id, i.options.getString('team'));
     await quiet(i, 'Host recorded.');
   },
+  // The We host / They host buttons under "Both teams accepted": the same as /match host.
+  host: async (i, { db }, user, which) => {
+    await scrim.setHost(db, user.id, which === 'theirs' ? 'theirs' : 'mine');
+    await quiet(i, 'Host recorded.');
+  },
+  // Report result: a form with both scores and the screenshot, from the reporting captain's side.
+  report: i => i.showModal({
+    custom_id: `${PREFIX}reportform`, title: 'Report the final score',
+    components: [
+      { type: 18, label: 'Your score', component: { type: 4, custom_id: 'mine', style: 1, required: true, max_length: 3 } },
+      { type: 18, label: 'Their score', component: { type: 4, custom_id: 'theirs', style: 1, required: true, max_length: 3 } },
+      {
+        type: 18, label: 'Final score screenshot', description: 'The other captain sees it before confirming',
+        component: { type: 19, custom_id: 'screenshot', min_values: 1, max_values: 1, required: true },
+      },
+    ],
+  }),
+  reportform: async (i, { db, ingest, fetchImpl }, user) => {
+    const team = await scrim.memberTeam(db, user.id);
+    const { match } = team ? await scrim.queueStatus(db, user.id) : {};
+    const [mine, theirs] = ['mine', 'theirs'].map(k => i.fields.getTextInputValue(k).trim());
+    if (![mine, theirs].every(v => /^\d{1,3}$/.test(v))) throw new UserError('Type both scores as whole numbers, for example 71 and 64.');
+    await i.deferReply(); // downloading and checking the screenshot can take a while
+    const image = await attachmentToDataUrl(i.fields.getUploadedFiles('screenshot', true).first(), fetchImpl);
+    // "Your score" belongs to the reporter's team: team A or team B on the match card.
+    const isA = !match || match.team_a_id === team.id;
+    const { team: reported, warning } = await scrim.reportResult(db, ingest, user.id, { score_a: isA ? mine : theirs, score_b: isA ? theirs : mine, image });
+    await i.editReply({ content: `**${reported.name}** reported the result.${warning ? `\n⚠️ ${warning}` : ''}`, allowedMentions: { parse: [] } });
+  },
   'match report': async (i, { db, ingest, fetchImpl }, user) => {
     await i.deferReply(); // downloading and checking the screenshot can take a while
     const image = await attachmentToDataUrl(i.options.getAttachment('screenshot'), fetchImpl);
@@ -210,9 +244,10 @@ const ACTIONS = {
     });
     await i.editReply({ content: `**${team.name}** reported the result.${warning ? `\n⚠️ ${warning}` : ''}`, allowedMentions: { parse: [] } });
   },
-  'match confirm': async (i, { db }, user, matchId) => {
-    // A commissioner can press Confirm on any result card; captains confirm their own match.
-    const admin = Boolean(matchId) && i.memberPermissions.has(MANAGE_GUILD) && (await scrim.memberTeam(db, user.id))?.role !== 'captain';
+  'match confirm': async (i, ctx, user, matchId) => {
+    const { db } = ctx;
+    // A commissioner or moderator can press Confirm on any result card; captains confirm their own match.
+    const admin = Boolean(matchId) && await isCommissioner(i, ctx, STAFF) && (await scrim.memberTeam(db, user.id))?.role !== 'captain';
     await scrim.confirmResult(db, user.id, { admin, matchId: Number(matchId) });
     await loud(i, `Result confirmed by <@${i.user.id}>.`);
   },
@@ -259,20 +294,23 @@ export async function handle(interaction, ctx) {
     const [key, arg] = interaction.isChatInputCommand()
       ? [`${interaction.commandName} ${interaction.options.getSubcommand()}`]
       : interaction.customId.slice(PREFIX.length).split(':');
+    // Discord shows /team to Manage Server by default; whoever else is let in must be staff.
+    if (key.startsWith('team ') && !(await isCommissioner(interaction, ctx, STAFF))) throw new UserError('Only commissioners and moderators can do that.', 403);
     await ACTIONS[key](interaction, ctx, user, arg);
   } catch (err) {
-    if (!(err instanceof UserError)) console.error(err);
-    const content = err instanceof UserError ? err.message : 'Something went wrong. Try again.';
-    await (interaction.deferred ? interaction.editReply({ content }) : interaction.reply({ content, flags: EPHEMERAL }));
+    await replyError(interaction, err);
   }
   await sync(interaction.client, ctx);
 }
 
 // ---------- keeping Discord in line with the database ----------
 
+const HINT = 'Scrim queue: the bot cannot see or post in the channel set as SCRIM_QUEUE_CHANNEL_ID. '
+  + 'Give it View Channel, Send Messages, Embed Links, Pin Messages, Create Private Threads and Send Messages in Threads there.';
+
 // Runs are chained, so a button press and the timer never work on the same match at once.
 export function sync(client, ctx) {
-  ctx.scrimSync = (ctx.scrimSync ?? Promise.resolve()).then(() => tick(client, ctx)).catch(err => console.error(err));
+  ctx.scrimSync = (ctx.scrimSync ?? Promise.resolve()).then(() => tick(client, ctx)).then(() => clearLog('Scrim queue'), err => logOnce('Scrim queue', err, HINT));
   return ctx.scrimSync;
 }
 
@@ -284,8 +322,9 @@ async function tick(client, ctx) {
   for (const m of await scrim.matchesToAnnounce(db)) {
     try {
       await announce(client, ctx, m);
-    } catch (err) {
-      console.error(`Match ${m.id}: could not post "${m.status}" in Discord. Trying again on the next tick.`, err);
+      clearLog(`Scrim match ${m.id}`);
+    } catch (err) { // tried again on the next tick
+      logOnce(`Scrim match ${m.id}`, err, `Scrim match ${m.id}: could not post "${m.status}" in Discord. ${HINT}`);
     }
   }
   for (const m of await scrim.threadsToArchive(db)) {
@@ -312,7 +351,7 @@ async function announce(client, ctx, m) {
     }
   }
   if (thread) {
-    await thread.send(matchPayload(m, members, ctx));
+    await thread.send(matchPayload(m, members, { ...ctx, commissionerRole: m.status === 'disputed' && !ctx.adminRoleId ? await commissionerRoleId(ctx) : '' }));
     if (m.status === 'cancelled') await thread.setArchived(true);
   }
   await scrim.markAnnounced(db, m.id, m.status);
@@ -323,7 +362,7 @@ const QUEUE_MESSAGE = 'scrim_queue_message';
 // One pinned message in the queue channel, edited only when the queue actually changed.
 async function refreshQueueMessage(client, ctx) {
   const { db } = ctx;
-  const payload = queuePayload(await scrim.listQueue(db));
+  const payload = queuePayload(await scrim.listQueue(db), ctx);
   const json = JSON.stringify(payload);
   if (json === ctx.scrimQueueShown) return;
   const channel = await client.channels.fetch(ctx.queueChannelId);
@@ -331,9 +370,10 @@ async function refreshQueueMessage(client, ctx) {
   const edited = saved && await channel.messages.edit(JSON.parse(saved.value), payload).catch(() => null);
   if (!edited) { // first run, or someone deleted the message
     const message = await channel.send(payload);
-    await message.pin();
-    await db.run(`INSERT INTO settings (key, value) VALUES (?, ?)
-      ON CONFLICT (key) DO UPDATE SET value = excluded.value`, QUEUE_MESSAGE, JSON.stringify(message.id));
+    // Saved before pinning: a pin that fails must not make the bot post a new message every tick.
+    await saveSetting(db, QUEUE_MESSAGE, message.id);
+    await message.pin().then(() => clearLog('Scrim queue pin'), err => logOnce('Scrim queue pin', err,
+      'Scrim queue: the live queue message is posted but could not be pinned. Give the bot Pin Messages in the SCRIM_QUEUE_CHANNEL_ID channel (a channel holds at most 50 pins), then pin it by hand.'));
   }
   ctx.scrimQueueShown = json;
 }

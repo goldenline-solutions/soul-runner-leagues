@@ -13,9 +13,7 @@ import { UserError } from '../src/league.js';
 import { ROSTER_SLOTS } from '../src/seed.js';
 import * as roster from '../src/roster.js';
 import { POSITIONS, positionsFromRoles } from '../src/solo.js';
-
-const EPHEMERAL = 64;
-const MANAGE_GUILD = 32n;
+import { EPHEMERAL, isCommissioner, replyError, logOnce, clearLog } from './util.js';
 
 const sub = (name, description, options = []) => ({ type: 1, name, description, options });
 const TEAM = { type: 3, name: 'team', description: 'Team', required: true, autocomplete: true };
@@ -26,15 +24,15 @@ export const commands = [{
   contexts: [0], integration_types: [0], type: 1, name: 'roster', description: 'Team rosters and free agents',
   options: [
     sub('view', "Show a team's roster", [TEAM]),
-    sub('freeagents', 'Show the free agent pool'),
+    sub('freeagents', 'List the free agent pool'),
     sub('sign', 'Sign a member to a team (owners: free agents, own team)', [TEAM, USER, SLOT]),
     sub('release', 'Release a member from their team (owners: own team)', [USER, { ...TEAM, required: false, description: 'Only needed when they are on a team in each league' }]),
     sub('move', 'Change a player\'s slot. Commissioners: also move them to another team in the league', [USER, TEAM, SLOT]),
     sub('staff', 'Commissioners: make a member an owner or captain of a team, or remove them', [TEAM, USER, {
-      type: 3, name: 'position', description: 'Their position on the team', required: true,
+      type: 3, name: 'position', description: 'owner or captain (not a court position)', required: true,
       choices: [{ name: 'owner', value: 'owner' }, { name: 'captain', value: 'captain' }, { name: 'remove', value: 'remove' }],
     }]),
-    sub('freeagent', 'Commissioners: put a member with no team in the free agent pool, or take them out', [USER, {
+    sub('freeagent', 'Commissioners: add a member with no team to the free agent pool, or remove them', [USER, {
       type: 3, name: 'action', description: 'add (default) or remove', choices: [{ name: 'add', value: 'add' }, { name: 'remove', value: 'remove' }],
     }]),
     sub('link', 'Commissioners: connect a member to a player record that already exists', [
@@ -53,8 +51,6 @@ const OPEN_TO_ALL = ['view', 'freeagents'];
 // Open to a team's owners too; src/roster.js limits them to their own team.
 const STAFF_TOO = ['sign', 'release', 'move'];
 
-const isCommissioner = (i, ctx) => i.memberPermissions.has(MANAGE_GUILD)
-  || Boolean(ctx.commissionerRoleId && i.member?.roles.cache.has(ctx.commissionerRoleId));
 // The teams this member owns by role: the Owner role together with a team's role.
 async function ownedByRole(i, ctx) {
   const held = i.member?.roles.cache;
@@ -62,7 +58,7 @@ async function ownedByRole(i, ctx) {
   return (await ctx.db.all('SELECT id, discord_role_id FROM teams WHERE discord_role_id IS NOT NULL'))
     .filter(team => held.has(team.discord_role_id)).map(team => team.id);
 }
-const actor = async (i, ctx) => ({ commissioner: isCommissioner(i, ctx), discordId: i.user.id, teams: await ownedByRole(i, ctx), ownersOnly: true });
+const actor = async (i, ctx) => ({ commissioner: await isCommissioner(i, ctx), discordId: i.user.id, teams: await ownedByRole(i, ctx), ownersOnly: true });
 
 // ---------- roles ----------
 
@@ -165,8 +161,10 @@ export async function postMoves(client, base) {
   }
 }
 
+const HINT = 'Transactions: the bot cannot see or post in the channel set as ROSTER_LOG_CHANNEL_ID. Give it View Channel and Send Messages there.';
+
 function start(client, ctx) {
-  const run = () => postMoves(client, ctx).catch(err => console.error(err));
+  const run = () => postMoves(client, ctx).then(() => clearLog('Transactions'), err => logOnce('Transactions', err, HINT));
   run();
   setInterval(run, TICK_MS);
 }
@@ -201,7 +199,9 @@ const ACTIONS = {
     const position = i.options.getString('position');
     const r = await roster.setStaff(ctx.db, { teamId: teamId(i), member: m, role: position === 'remove' ? null : position });
     const text = r.role ? `<@${m.id}> is now ${r.role === 'owner' ? 'an owner' : 'a captain'} of **${r.team.name}**.` : `<@${m.id}> is no longer an owner or captain of **${r.team.name}**.`;
-    await loud(i, withWarnings(text, await applyRoles(i, ctx, m.id, r.roles)));
+    // A /roster staff captain schedules games; queueing scrims is a separate list (/team captain).
+    const scrims = r.role === 'captain' ? '\nTo queue scrims for this team they also need `/team captain`.' : '';
+    await loud(i, withWarnings(text + scrims, await applyRoles(i, ctx, m.id, r.roles)));
   },
   freeagents: async (i, ctx) => {
     await i.deferReply({ flags: EPHEMERAL });
@@ -384,15 +384,13 @@ export async function handle(interaction, base) {
   try {
     const ctx = await withRoles(base);
     const key = interaction.options.getSubcommand();
-    if (!OPEN_TO_ALL.includes(key) && !STAFF_TOO.includes(key) && !isCommissioner(interaction, ctx)) {
+    if (!OPEN_TO_ALL.includes(key) && !STAFF_TOO.includes(key) && !(await isCommissioner(interaction, ctx))) {
       throw new UserError('Only a commissioner can do that.', 403);
     }
     await ACTIONS[key](interaction, ctx);
     if (ctx.rosterChannelId && interaction.channelId === ctx.rosterChannelId) await roster.markPostedBy(ctx.db, interaction.user.id);
   } catch (err) {
-    if (!(err instanceof UserError)) console.error(err);
-    const content = err instanceof UserError ? err.message : 'Something went wrong. Try again.';
-    await (interaction.deferred ? interaction.editReply({ content }) : interaction.reply({ content, flags: EPHEMERAL }));
+    await replyError(interaction, err);
   }
 }
 

@@ -3,6 +3,7 @@
 // a short summary (src/gamenews.js). A game is posted once: later corrections to it are not.
 // Games saved while the bot is off are posted when it starts.
 import { gameNews, newsMessage, gamesToPost, markNewsPosted } from '../src/gamenews.js';
+import { logOnce, clearLog } from './util.js';
 
 const TICK_MS = 20_000;
 
@@ -22,7 +23,12 @@ function start(client, ctx) {
   const run = async () => {
     if (busy) return;
     busy = true;
-    try { await postGameNews(client, ctx); } catch (err) { console.error(err); } finally { busy = false; }
+    try {
+      await postGameNews(client, ctx);
+      clearLog('Game news');
+    } catch (err) {
+      logOnce('Game news', err, 'Game news: the bot cannot see or post in the channel set as GAME_NEWS_CHANNEL_ID. Give it View Channel, Send Messages and Embed Links there.');
+    } finally { busy = false; }
   };
   run();
   setInterval(run, TICK_MS);

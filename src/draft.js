@@ -143,10 +143,11 @@ export async function savePositions(db, byDiscordId) {
 }
 
 // The pool as a list, best available first, with each player's numbers.
-async function poolList(t, d, index = null) {
+// stats: the statLines() result, when the caller already has it.
+async function poolList(t, d, index = null, stats = null) {
   index ??= await poolIndex(t, d);
   if (!index.pool.size) return [];
-  const stats = await statLines(t);
+  stats ??= await statLines(t);
   const people = new Map((await t.all(`SELECT p.id, p.discord_tag AS tag, p.photo_version, p.positions,
       (SELECT a.name FROM player_archetypes a WHERE a.player_id = p.id ORDER BY a.updated_at DESC LIMIT 1) AS archetype
     FROM players p`)).map(p => [p.id, p]));
@@ -550,17 +551,23 @@ export async function summary(db, { commissioner = false } = {}) {
 }
 
 // Everything the draft page shows. `since`: the revision the page already has; when nothing
-// changed the answer is just the clock.
+// changed the answer is just the clock. `viewer` may be a function that looks the viewer up: the
+// page asks every 2 seconds, and an unchanged answer does not need to know who is asking.
 export async function state(db, { viewer = ANON, now = new Date(), since = null } = {}) {
   await advance(db, now);
   const d = await currentDraft(db);
+  const same = Boolean(d) && since !== null && since !== '' && Number(since) === d.rev;
+  const unchanged = () => ({ unchanged: true, rev: d.rev, now: iso(now) });
+  // A draft still being set up is hidden from everyone but commissioners, so that one asks who it is first.
+  if (same && d.status !== 'setup') return unchanged();
+  if (typeof viewer === 'function') viewer = await viewer();
   if (!d || (d.status === 'setup' && !viewer.commissioner)) return { draft: null, now: iso(now) };
-  if (since !== null && since !== '' && Number(since) === d.rev) return { unchanged: true, rev: d.rev, now: iso(now) };
+  if (same) return unchanged();
 
   const index = await poolIndex(db, d);
   const { r, prot, entries, taken } = index;
-  const pool = await poolList(db, d, index);
   const stats = await statLines(db);
+  const pool = await poolList(db, d, index, stats);
   const picks = (await db.all(`SELECT k.overall, k.round, k.pick_in_round AS pick, k.team_id, k.player_id, p.discord_tag AS tag, p.photo_version, p.positions,
       k.slot, k.from_team_id, k.passed, k.auto, k.by_name, k.made_at
     FROM draft_picks k LEFT JOIN players p ON p.id = k.player_id WHERE k.draft_id = ? ORDER BY k.overall`, d.id))

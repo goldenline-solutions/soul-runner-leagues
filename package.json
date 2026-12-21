@@ -12,6 +12,7 @@
     "bot:test": "node bot/index.js .env.test",
     "dev:test": "node scripts/dev-test.js",
     "test": "node --test test/*.test.js",
+    "test:fast": "node --test --test-skip-pattern=\"the real reader\" test/*.test.js",
     "db:setup": "node scripts/db-setup.js",
     "db:sql": "node scripts/db-sql.js",
     "db:backup": "node scripts/db-backup.js"

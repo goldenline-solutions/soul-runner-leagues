@@ -7,7 +7,7 @@
 // Names never go to the model: the player is PLAYER and teammates are MATE_1, MATE_2, ... The real
 // tags are put back into the text here.
 import { UserError } from './league.js';
-import { stats, playerLog, rateLimit } from './api.js';
+import { stats, playerGames, rateLimit } from './api.js';
 import { askModel, cleanText } from './archetype.js';
 import { totals, derive, mergeByPlayer, rate, archetype } from '../public/js/profile.js';
 
@@ -118,7 +118,7 @@ ${JSON.stringify(facts, null, 1)}`;
 export async function playerScouting(db, cfg, playerId, leagueId, fetchImpl = fetch) {
   const league = await db.get('SELECT id, name FROM leagues WHERE id = ?', leagueId);
   if (!league) throw new UserError('Unknown league.', 404);
-  const { player, games: every } = await playerLog(db, playerId);
+  const { player, games: every } = await playerGames(db, playerId);
   const games = every.filter(g => g.league_id === league.id);
   const t = { ...totals(games), player_id: playerId };
   if (t.gp < SCOUT_MIN_GAMES) return { report: null, ai: false };

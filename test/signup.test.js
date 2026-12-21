@@ -215,3 +215,17 @@ test('starting over: clearing player links keeps players, rosters and team owner
     close();
   }
 });
+
+test('sign-ups with screenshots have a tighter limit per network than sign-ups without', async () => {
+  const { db, call, close } = await site({ SIGNUP: '1' });
+  try {
+    for (let i = 0; i < 6; i++) assert.equal((await call('POST', '/api/register', { body: good({ discordTag: `shots${i}` }) })).status, 200);
+    const seventh = await call('POST', '/api/register', { body: good({ discordTag: 'shots6' }) });
+    assert.equal(seventh.status, 429);
+    assert.match(seventh.json.error, /send without screenshots/);
+    assert.equal((await call('POST', '/api/register', { body: good({ discordTag: 'shots6', images: [] }) })).status, 200, 'without screenshots it still goes through');
+    assert.equal((await db.get('SELECT COUNT(*)::int AS n FROM registrations')).n, 7);
+  } finally {
+    close();
+  }
+});

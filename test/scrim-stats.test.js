@@ -145,7 +145,7 @@ test('/team testopponent in Discord: thread and match card for one real captain'
     const replies_ = [];
     await scrimBot.handle({
       client, user: { id: discordId, username: discordId }, commandName: command.split(' ')[0],
-      isAutocomplete: () => false, isChatInputCommand: () => true,
+      isAutocomplete: () => false, isChatInputCommand: () => true, memberPermissions: { has: () => discordId === 'commish' },
       options: { getSubcommand: () => command.split(' ')[1], getString: k => options[k] ?? null, getInteger: k => options[k] ?? null, getUser: k => options[k] },
       reply: async p => { replies_.push(p.content); },
     }, ctx);

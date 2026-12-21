@@ -46,10 +46,11 @@ function extraction(away, home) {
   };
 }
 
-function interaction(commandName, attachments) {
+function interaction(commandName, attachments, { admin = true, roles = [] } = {}) {
   const sent = [];
   return {
-    commandName, sent,
+    commandName, sent, memberPermissions: { has: () => admin }, member: { roles: { cache: new Set(roles) } },
+    reply: async payload => { sent.push(payload); },
     options: { getAttachment: () => attachments[0] },
     targetMessage: { attachments: new Map(attachments.map((a, i) => [String(i), a])) },
     deferReply: async () => { sent.push('defer'); },
@@ -134,10 +135,10 @@ test('an image already saved as a game links to its box score', () => {
 
 // ---------- matchup detection and the Save button ----------
 
-function press(customId, message, { admin = true } = {}) {
+function press(customId, message, { admin = true, roles = [] } = {}) {
   const sent = [];
   const it = {
-    customId, sent, message, user: { id: '42' }, deferred: false,
+    customId, sent, message, user: { id: '42' }, deferred: false, member: { roles: { cache: new Set(roles) } },
     memberPermissions: { has: () => admin },
     deferUpdate: async () => { it.deferred = true; },
     editReply: async payload => { sent.push(payload); },
@@ -174,9 +175,20 @@ test('the matchup is found from the rosters, and Save records the game', async (
   await boxscore.handle(outsider, ctx);
   assert.match(outsider.sent[0].content, /Only members with Manage Server/);
   assert.equal((await db.get('SELECT count(*)::int AS n FROM games')).n, 0);
+  // The commissioner role and the moderator role count without Manage Server; any other role does not.
+  const staff = { ...ctx, commissionerRoleId: 'commish-role', moderatorRoleId: 'mod-role' };
+  const fan = interaction(SLASH_NAME, [png('league-1')], { admin: false, roles: ['fan-role'] });
+  await boxscore.handle(fan, staff);
+  assert.match(fan.sent[0].content, /Only commissioners and moderators can read box scores/);
+  const mod = interaction(SLASH_NAME, [png('league-1')], { admin: false, roles: ['mod-role'] });
+  await boxscore.handle(mod, staff);
+  assert.match(mod.sent[1].content, /Box score read/);
+  const fanPress = press(saveId(reply), reply, { admin: false, roles: ['fan-role'] });
+  await boxscore.handle(fanPress, staff);
+  assert.match(fanPress.sent[0].content, /Only members with Manage Server/);
 
-  const ok = press(saveId(reply), reply);
-  await boxscore.handle(ok, ctx);
+  const ok = press(saveId(reply), reply, { admin: false, roles: ['mod-role'] });
+  await boxscore.handle(ok, staff);
   const game = await db.get('SELECT * FROM games WHERE series_id = ?', series.id);
   assert.deepEqual([game.game_number, game.home_score, game.away_score], [1, 30, 40]);
   assert.equal((await db.get('SELECT count(*)::int AS n FROM box_scores WHERE game_id = ?', game.id)).n, 10);
@@ -276,4 +288,90 @@ test('players on a second roster (G-League and Premier) and a thin side still fi
   const thin = interaction(SLASH_NAME, [png('dual-2')]);
   await boxscore.handle(thin, ctx);
   assert.deepEqual(thin.sent[1].components, []);
+});
+
+// ---------- shared helpers (bot/util.js) and profile claims ----------
+
+test('profile claims are posted once in the sign-up channel; older ones are not flooded', async () => {
+  const { tick } = await import('../bot/signup.js');
+  const claims = await connectLocal();
+  try {
+    const sent = [];
+    const client = { channels: { fetch: async id => ({ send: async p => sent.push({ channel: id, ...p }) }) }, guilds: { fetch: async () => null } };
+    const base = { db: claims, siteUrl: 'https://league.test/', signupChannelId: 'staff' };
+    const [p1, p2] = await claims.all("INSERT INTO players (discord_tag) VALUES ('Old_One'), ('New_One') RETURNING id");
+    await claims.run("INSERT INTO profile_claims (player_id, discord_id, discord_name) VALUES (?, '501', 'early')", p1.id);
+    await tick(client, base); // the first run only notes where it starts
+    assert.equal(sent.length, 0);
+    await claims.run("INSERT INTO profile_claims (player_id, discord_id, discord_name) VALUES (?, '502', 'late_r')", p2.id);
+    await tick(client, { ...base, signupChannelId: '' }); // no channel: it waits
+    assert.equal(sent.length, 0);
+    await tick(client, base);
+    await tick(client, base);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].channel, 'staff');
+    assert.equal(sent[0].embeds[0].title, '🙋 Profile claim');
+    assert.match(sent[0].embeds[0].description, /<@502> \(late\\_r\)[\s\S]*New\\_One[\s\S]*https:\/\/league\.test\/#desk/);
+    assert.deepEqual(sent[0].allowedMentions, { parse: [] });
+  } finally {
+    await claims.close();
+  }
+});
+
+test('error replies, the commissioner check and the startup check', async () => {
+  const { replyError, isCommissioner, startupReport } = await import('../bot/util.js');
+  const { UserError } = await import('../src/league.js');
+  const said = [], error = console.error;
+  const it = state => ({ ...state, reply: async p => said.push(['reply', p]), editReply: async p => said.push(['edit', p]), followUp: async p => said.push(['followUp', p]) });
+  console.error = () => {};
+  try {
+    await replyError(it({}), new UserError('Pick a team.'));
+    await replyError(it({ deferred: true }), Object.assign(new Error('Missing Access'), { code: 50001 }));
+    await replyError(it({ replied: true }), new Error('boom')); // already answered: a private follow-up, not a second reply
+    await replyError({ reply: async () => { throw new Error('gone'); } }, new Error('boom')); // never throws
+  } finally {
+    console.error = error;
+  }
+  assert.deepEqual(said.map(([how, p]) => [how, p.content, p.flags]), [
+    ['reply', 'Pick a team.', 64],
+    ['edit', 'The bot is missing a permission in this channel. Tell a commissioner.', undefined],
+    ['followUp', 'Something went wrong. Try again.', 64],
+  ]);
+
+  const member = (roles, admin = false) => ({ memberPermissions: { has: () => admin }, member: { roles: { cache: new Set(roles) } } });
+  const roles = { db, commissionerRoleId: 'com', moderatorRoleId: 'mod' };
+  assert.equal(await isCommissioner(member([], true), { db }), true);
+  assert.equal(await isCommissioner(member(['com']), roles), true);
+  assert.equal(await isCommissioner(member(['mod']), roles), false);
+  assert.equal(await isCommissioner(member(['mod']), roles, { moderators: true }), true);
+  assert.equal(await isCommissioner(member(['mod']), { db, moderatorRoleId: '' }, { moderators: true }), false);
+
+  const can = bits => ({ has: want => (bits & want) === want });
+  const guild = {
+    members: { me: { permissions: can(0n) } },
+    roles: { cache: new Map([['admins', { mentionable: false }], ['team-1', { mentionable: true }]]) },
+  };
+  const client = {
+    guilds: { cache: { get: () => guild, first: () => guild } },
+    channels: { fetch: async id => {
+      if (id === 'hidden') throw Object.assign(new Error('Missing Access'), { code: 50001 });
+      return { guild, permissionsFor: () => can(id === 'mute' ? 1n << 10n : (1n << 10n) | (1n << 11n) | (1n << 14n)) };
+    } },
+  };
+  const lines = await startupReport(client, { db, siteUrl: '', guildId: '', adminRoleId: 'admins', queueChannelId: 'q', soloChannelId: 'q' }, {
+    features: [['scheduling', true], ['draft', false]],
+    channels: [['Scrim queue channel', 'q'], ['Solo queue channel', 'hidden'], ['Game news channel', 'mute'], ['Draft channel', '']],
+    roles: [['SCRIM_ADMIN_ROLE_ID', 'admins'], ['team roles', 'team-1']],
+  });
+  const out = lines.join('\n');
+  assert.match(out, /Features: scheduling on, draft off/);
+  assert.match(out, /Scrim queue channel: ok\n  Solo queue channel: cannot see or send: fix permissions\n  Game news channel: cannot see or send: fix permissions\n  Draft channel: not set/);
+  assert.match(out, /SITE_URL is not set/);
+  assert.match(out, /DISCORD_GUILD_ID is not set/);
+  assert.match(out, /share a channel/);
+  assert.match(out, /cannot ping SCRIM_ADMIN_ROLE_ID:/);
+  assert.doesNotMatch(out, /no commissioner role/);
+  assert.deepEqual(await startupReport({}, { db: null }), ['Startup check:', '  Features: ', '  Warning: SITE_URL is not set, so the bot\'s messages have no links to the site.',
+    '  Warning: DISCORD_GUILD_ID is not set, so sign-ups cannot be matched to a Discord account and roles from website roster changes may go to the wrong server.',
+    '  Warning: SCRIM_ADMIN_ROLE_ID is not set and there is no commissioner role, so a disputed scrim pings nobody. Set one, or run /roster autoroles.']);
 });

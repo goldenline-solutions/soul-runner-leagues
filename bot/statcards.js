@@ -3,6 +3,7 @@
 // saves the mode and the stats, which then show on the player's profile. No commands.
 import { readWaiting } from '../src/statcards.js';
 import { readImage } from '../src/ocr.js';
+import { logOnce, clearLog } from './util.js';
 
 const TICK_MS = 20_000;
 
@@ -13,8 +14,9 @@ async function sync(ctx) {
   try {
     const n = await readWaiting(ctx.db, readImage);
     if (n) console.log(`Stat cards: read ${n}.`);
+    clearLog('Stat cards');
   } catch (err) {
-    console.error(`Stat cards: ${err.message}`);
+    logOnce('Stat cards', err);
   } finally {
     busy = false;
   }

@@ -18,17 +18,17 @@ import * as gameday from '../src/gameday.js';
 import { savedRoles } from '../src/roster.js';
 import { escapeMd } from '../src/gamenews.js';
 import { parseWhen, formatWhen } from '../src/tz.js';
+import { EPHEMERAL, isCommissioner, replyError, logOnce, clearLog, cachedSetting, saveSetting } from './util.js';
 
 const TICK_MS = 15_000;
-const EPHEMERAL = 64;
-const MANAGE_GUILD = 32n;
+const NUDGE_CHECK_MS = 10 * 60_000; // how often the timer looks whether the weekly nudge is due
 const PREFIX = 'sched:';
 const CHANNELS_KEY = 'schedule_channels';
 const REMIND_MINUTES = 30;
 const NUDGE_KEY = 'schedule_nudged_week';
 
 // League ids are fixed by the seed (src/seed.js); 'affiliate' is the G-League.
-const LEAGUE_CHOICES = [{ name: 'Premier League', value: 'premier' }, { name: 'G-League', value: 'affiliate' }];
+export const LEAGUE_CHOICES = [{ name: 'Premier League', value: 'premier' }, { name: 'G-League', value: 'affiliate' }];
 
 const sub = (name, description, options = []) => ({ type: 1, name, description, options });
 const MATCHUP = { type: 3, name: 'matchup', description: 'The matchup', required: true, autocomplete: true };
@@ -38,7 +38,8 @@ export const commands = [{
   contexts: [0], integration_types: [0], type: 1, name: 'schedule', description: 'Game times: availability, requests and the schedule',
   options: [
     sub('request', 'Owners and captains: ask the other team for a game time', [MATCHUP, TIME,
-      { type: 3, name: 'message', description: 'A short note for the other team', max_length: 300 }]),
+      { type: 3, name: 'message', description: 'A short note for the other team', max_length: 300 },
+      { type: 3, name: 'team', description: 'Only needed when you run both teams or are a commissioner: the team asking', autocomplete: true }]),
     sub('times', 'The best times for a matchup, from both rosters\' availability', [MATCHUP]),
     sub('upcoming', 'Game times that are set'),
     sub('availability', 'Where to fill in when you can play'),
@@ -81,7 +82,7 @@ export async function actorOf(i, ctx) {
     ? (await ctx.db.all('SELECT id, discord_role_id FROM teams WHERE discord_role_id IS NOT NULL')).filter(t => held.has(t.discord_role_id)).map(t => t.id)
     : [];
   return {
-    commissioner: Boolean(i.memberPermissions?.has(MANAGE_GUILD)) || has(ids.commissioner),
+    commissioner: await isCommissioner(i, ctx),
     discordId: i.user.id, name: i.member?.displayName ?? i.user.username, teams,
   };
 }
@@ -95,8 +96,7 @@ function mustBeCommissioner(actor) {
 // { requests, gameday } for a league: the league's own channels (/schedule setup with league:),
 // else the general ones from .env or /schedule setup. Game day posts fall back to the requests channel.
 export async function channels(ctx, leagueId = null) {
-  const row = await ctx.db.get('SELECT value FROM settings WHERE key = ?', CHANNELS_KEY);
-  const saved = row ? JSON.parse(row.value) : {};
+  const saved = (await cachedSetting(ctx.db, CHANNELS_KEY)) ?? {};
   const own = (leagueId && saved.leagues?.[leagueId]) || {};
   const general = ctx.scheduleChannelId || saved.requests || '';
   return {
@@ -187,6 +187,15 @@ async function timeChoices(i, ctx, typed) {
   return out.slice(0, 25);
 }
 
+// The two teams of the chosen matchup, for the team option of /schedule request.
+async function teamChoices(i, ctx, typed) {
+  const seriesId = Number(i.options.getString('matchup'));
+  const s = Number.isInteger(seriesId) && seriesId > 0 ? await schedule.getSeries(ctx.db, seriesId).catch(() => null) : null;
+  const teams = s ? [[s.home_team_id, s.home_team], [s.away_team_id, s.away_team]]
+    : (await ctx.db.all('SELECT id, name FROM teams WHERE name ILIKE ? ORDER BY name LIMIT 25', `%${typed}%`)).map(t => [t.id, t.name]);
+  return teams.filter(([, name]) => String(name).toLowerCase().includes(typed.toLowerCase())).map(([id, name]) => ({ name: String(name).slice(0, 100), value: String(id) }));
+}
+
 function readTime(i, ctx) {
   const when = parseWhen(i.options.getString('time'), tzOf(ctx));
   if (!when) throw new UserError('I could not read that time. Pick a suggestion, or type something like `sat 8pm` or `12/6 9:30pm` (league time).');
@@ -202,7 +211,9 @@ const seriesOption = i => {
 
 const ACTIONS = {
   'schedule request': async (i, ctx, actor) => {
-    const r = await schedule.createRequest(ctx.db, { seriesId: seriesOption(i), at: readTime(i, ctx), message: i.options.getString('message') ?? '', actor, source: 'discord' });
+    const teamId = Number(i.options.getString('team')) || null; // autocomplete sends the team id
+    const r = await schedule.createRequest(ctx.db, { seriesId: seriesOption(i), teamId, at: readTime(i, ctx), message: i.options.getString('message') ?? '', actor, source: 'discord' })
+      .catch(err => { throw err instanceof UserError && err.message === 'Say which team you are asking for.' ? new UserError('Say which team you are asking for: run it again and fill in the `team` option.') : err; });
     const { requests } = await channels(ctx, r.league_id);
     await quiet(i, `Asked **${escapeMd(r.to_team)}** for ${stamp(r.proposed_at)}. ${requests ? `The request is in <#${requests}>.` : 'No scheduling channel is set yet (a commissioner runs `/schedule setup`), so they will see it on the website.'}`);
   },
@@ -226,7 +237,8 @@ const ACTIONS = {
   'schedule availability': async (i, ctx) => {
     const mine = await ctx.db.get(`SELECT a.updated_at FROM players p LEFT JOIN player_availability a ON a.player_id = p.id WHERE p.discord_id = ?`, i.user.id);
     const where = site(ctx) ? `${site(ctx)}/#scheduling` : 'the Scheduling page of the league website';
-    await quiet(i, !mine ? `Log in with Discord on the site and claim your player profile, then fill in when you can play: ${where}`
+    const claim = site(ctx) ? `${site(ctx)}/#claim` : 'the league website';
+    await quiet(i, !mine ? `Log in with Discord on the site and claim your player profile first: ${claim}\nThen fill in when you can play on the Scheduling page.`
       : mine.updated_at ? `Your availability was last saved <t:${unix(mine.updated_at)}:R>. Change it here: ${where}`
         : `You have not filled in when you can play yet. It takes a minute: ${where}`);
   },
@@ -242,7 +254,7 @@ const ACTIONS = {
   },
   'schedule setup': async (i, ctx, actor) => {
     mustBeCommissioner(actor);
-    const row = await ctx.db.get('SELECT value FROM settings WHERE key = ?', CHANNELS_KEY);
+    const row = await ctx.db.get('SELECT value FROM settings WHERE key = ?', CHANNELS_KEY); // fresh, not the cached copy
     const saved = row ? JSON.parse(row.value) : {};
     const requests = i.options.getChannel('requests'), gameDay = i.options.getChannel('gameday');
     const league = LEAGUE_CHOICES.find(l => l.value === i.options.getString('league'));
@@ -250,9 +262,7 @@ const ACTIONS = {
     const target = league ? ((saved.leagues ??= {})[league.value] ??= {}) : saved;
     if (requests) target.requests = requests.id;
     if (gameDay) target.gameday = gameDay.id;
-    if (requests || gameDay) {
-      await ctx.db.run(`INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`, CHANNELS_KEY, JSON.stringify(saved));
-    }
+    if (requests || gameDay) await saveSetting(ctx.db, CHANNELS_KEY, saved);
     const show = id => (id ? `<#${id}>` : 'not set');
     const lines = [];
     for (const l of LEAGUE_CHOICES) {
@@ -329,7 +339,8 @@ const ACTIONS = {
 export async function handle(interaction, ctx) {
   if (interaction.isAutocomplete?.()) {
     const focused = interaction.options.getFocused(true);
-    const choices = await (focused.name === 'time' ? timeChoices(interaction, ctx, focused.value) : matchupChoices(interaction, ctx, focused.value))
+    const choices = await (focused.name === 'time' ? timeChoices(interaction, ctx, focused.value)
+      : focused.name === 'team' ? teamChoices(interaction, ctx, focused.value) : matchupChoices(interaction, ctx, focused.value))
       .catch(err => { console.error(err); return []; });
     return interaction.respond(choices);
   }
@@ -339,18 +350,19 @@ export async function handle(interaction, ctx) {
       : interaction.customId.slice(PREFIX.length).split(':');
     await ACTIONS[key](interaction, ctx, await actorOf(interaction, ctx), arg);
   } catch (err) {
-    if (!(err instanceof UserError)) console.error(err);
-    const content = err instanceof UserError ? err.message : 'Something went wrong. Try again.';
-    await (interaction.deferred || interaction.replied ? interaction.editReply({ content }) : interaction.reply({ content, flags: EPHEMERAL }));
+    await replyError(interaction, err);
   }
   await sync(interaction.client, ctx);
 }
 
 // ---------- keeping Discord in line with the database ----------
 
+const HINT = 'Scheduling: the bot cannot see or post in a scheduling or game day channel (/schedule setup, or SCHEDULE_CHANNEL_ID and GAME_DAY_CHANNEL_ID). '
+  + 'Give it View Channel, Send Messages and Embed Links there.';
+
 // Runs are chained, so a button press and the timer never post the same thing twice.
 export function sync(client, ctx) {
-  ctx.scheduleSync = (ctx.scheduleSync ?? Promise.resolve()).then(() => tick(client, ctx)).catch(err => console.error(err));
+  ctx.scheduleSync = (ctx.scheduleSync ?? Promise.resolve()).then(() => tick(client, ctx)).then(() => clearLog('Scheduling'), err => logOnce('Scheduling', err, HINT));
   return ctx.scheduleSync;
 }
 
@@ -379,18 +391,20 @@ export async function announceRequests(client, ctx) {
       await channel.messages.edit(r.discord_message_id, requestPayload(r, { siteUrl: ctx.siteUrl }));
       // Editing a message notifies nobody, so the team that asked gets a short line of its own.
       if (r.status === 'accepted' || r.status === 'denied') {
-        const { pings } = await staffMentions(ctx, r.from_team_id);
-        const who = pings.map(id => `<@${id}>`).join(' ');
+        // Like the request card: a team with no owner or captain set is pinged by its role.
+        const { pings, roleId } = await staffMentions(ctx, r.from_team_id);
+        const who = pings.length ? pings.map(id => `<@${id}>`).join(' ') : roleId ? `<@&${roleId}>` : '';
         await channel.send({
           content: r.status === 'accepted'
             ? `✅ ${who} **${escapeMd(r.from_team)} vs ${escapeMd(r.to_team)}** is set: ${stamp(r.proposed_at)} (<t:${unix(r.proposed_at)}:R>).`
             : `❌ ${who} **${escapeMd(r.to_team)}** cannot play ${stamp(r.proposed_at)}.${r.response_note ? ` "${escapeMd(r.response_note)}"` : ''} Ask for another time with \`/schedule request\`.`,
-          allowedMentions: { users: pings },
+          allowedMentions: { users: pings, roles: !pings.length && roleId ? [roleId] : [] },
           reply: { messageReference: r.discord_message_id, failIfNotExists: false },
         });
       }
+      clearLog(`Schedule request ${r.id}`);
     } catch (err) {
-      console.error(`Schedule request ${r.id}: could not update Discord (${err.message}).`);
+      logOnce(`Schedule request ${r.id}`, err, `Schedule request ${r.id}: could not update Discord. ${HINT}`);
     }
   }
 }
@@ -507,7 +521,11 @@ async function tick(client, ctx) {
   await postPreviews(client, ctx);
   await postReminders(client, ctx);
   // The weekly nudge goes out by itself only with SCHEDULE_NUDGES=1; /schedule nudge always works.
-  if (ctx.autoNudge) await postNudge(client, ctx);
+  // It is due once a week, so the timer looks every 10 minutes, not every tick.
+  if (ctx.autoNudge && Date.now() - (ctx.nudgeCheckedAt ?? 0) >= NUDGE_CHECK_MS) {
+    ctx.nudgeCheckedAt = Date.now();
+    await postNudge(client, ctx);
+  }
 }
 
 export function start(client, ctx) {

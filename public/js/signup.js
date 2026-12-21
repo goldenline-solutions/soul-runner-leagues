@@ -21,7 +21,7 @@ export function signupForm(honey) {
     const on = state.weekly[dow * 24 + h] === '1';
     return `<td><button type="button" class="av-cell${on ? ' on' : ''}" data-i="${dow * 24 + h}" aria-pressed="${on}" aria-label="${DAYS[dow]} ${hourLabel(h)}"></button></td>`;
   };
-  return `<section class="registration-section signup"><h3>Player Sign-up</h3>
+  return `<section class="registration-section signup"><h3>Your registration</h3>
     <p class="muted">Want to play this season? Fill this in, then join the league's Discord server if you are not in it yet.</p>
     <form class="registration-form" data-signup novalidate>
       <fieldset class="signup-block"><legend>1. Which league?</legend>
@@ -39,7 +39,7 @@ export function signupForm(honey) {
 
       <fieldset class="signup-block"><legend>2. About you</legend>
         <div class="registration-grid">
-          <label>Discord tag<input name="discordTag" maxlength="64" required autocomplete="off" placeholder="your Discord username"></label>
+          <label>Discord username<input name="discordTag" maxlength="64" required autocomplete="off" placeholder="your Discord username" value="${esc(store.data.me.user?.name || '')}"></label>
           <fieldset class="pos-pick"><legend>Preferred positions <span class="muted">(choose every one you play)</span></legend>
             ${POSITIONS.map(([p, name]) => `<label title="${name}"><input type="checkbox" name="positions" value="${p}"><span>${p}</span></label>`).join('')}
           </fieldset>
@@ -67,13 +67,13 @@ export function signupForm(honey) {
       </fieldset>
 
       <fieldset class="signup-block"><legend>4. Stats screenshots <span class="muted">(optional, up to ${MAX_IMAGES})</span></legend>
-        <p class="muted">Your player card, season averages, Rec record: anything that shows how you play. Only the commissioner sees them.</p>
+        <p class="muted">Your 2K Card stats page for each mode you play (Rec, City, Theater, Proving Grounds). The numbers on them show on your profile; only commissioners see the pictures.</p>
         <label class="shot-drop" id="shotDrop"><input type="file" id="shotInput" accept="image/png,image/jpeg,image/webp" multiple>
           <span><b>Choose pictures</b> or drop them here</span></label>
         <ul class="shot-list" id="shotList" aria-live="polite"></ul>
       </fieldset>
 
-      ${honey}<button>Submit sign-up</button><p class="msg" role="status" aria-live="polite"></p>
+      ${honey}<button>Submit registration</button><p class="msg" role="status" aria-live="polite"></p>
     </form>
   </section>`;
 }
@@ -192,7 +192,7 @@ export function signupAfter(el) {
     const league = form.league.value;
     // Checked here in the order the form reads, so the message points at the first thing missing.
     const problem = !league ? ['Choose the Premier League or the G-League.', form.league[0]]
-      : !form.discordTag.value.trim() ? ['Enter your Discord tag.', form.discordTag]
+      : !form.discordTag.value.trim() ? ['Enter your Discord username.', form.discordTag]
         : !positions.length ? ['Choose at least one position you prefer.', $('[name="positions"]', form)]
           : form.blurb.value.trim().length < 20 ? ['Tell us a little about yourself (a sentence or two).', form.blurb]
             : !state.weekly.includes('1') ? ['Mark the hours you can usually play in the grid.', $('.av-cell', form)]
@@ -204,6 +204,7 @@ export function signupAfter(el) {
     }
     const button = $('button:not([type])', form);
     button.disabled = true;
+    $('.signup-next', form)?.remove();
     setMsg(msg, 'Sending…');
     try {
       const sent = await api('/api/register', {
@@ -221,7 +222,10 @@ export function signupAfter(el) {
       repaint();
       drawShots();
       $('#blurbCount', form).textContent = '0 / 600';
-      setMsg(msg, 'Sign-up received. ', 'ok');
+      setMsg(msg, 'Registration received. What happens next:', 'ok');
+      const steps = document.createElement('ol');
+      steps.className = 'signup-next';
+      const step = (...parts) => { const li = document.createElement('li'); li.append(...parts); steps.append(li); };
       if (sent.invite) {
         const a = document.createElement('a');
         a.href = sent.invite;
@@ -229,8 +233,11 @@ export function signupAfter(el) {
         a.rel = 'noopener';
         a.className = 'promo-link';
         a.textContent = 'Join the Discord server →';
-        msg.append('Not in the league\'s Discord server yet? ', a);
-      } else msg.append('If you are not in the league\'s Discord server yet, join it so the league can reach you.');
+        step('Join the league\'s Discord server if you are not in it yet, so the league can reach you. ', a);
+      } else step('Join the league\'s Discord server if you are not in it yet, so the league can reach you.');
+      step('A commissioner approves your registration.');
+      step('Log in with Discord on this site. Your hours are already saved as your availability, and your stats screenshots show on your profile.');
+      msg.after(steps);
     } catch (err) {
       setMsg(msg, err.message, 'error');
     } finally {
