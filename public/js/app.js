@@ -6,6 +6,7 @@ import { desk } from './desk.js';
 import { renderTicker } from './ticker.js';
 import { scheduling, leaveScheduling } from './scheduling.js';
 import { history } from './history.js';
+import { board } from './board.js';
 import { draft } from './draft.js';
 
 // [route, page title, view, options]
@@ -28,6 +29,8 @@ const PAGES = [
   ['scheduling', 'Scheduling', scheduling, { nav: 'Game Times', when: () => store.data.me.scheduling }],
   // The pre-season draft: shown once a commissioner has set one up (commissioners) or announced it.
   ['draft', 'Draft', draft, { when: () => store.data.me.draft && Boolean(store.data.draft) }],
+  // Players without a team and the 2K stats read from their screenshots, to scout before the draft.
+  ['freeagents', 'Free Agent Board', board, { nav: 'Free Agents', when: () => store.data.me.stat_cards }],
   ['standings', 'Standings', v.standingsView],
   ['stats', 'Player Stats', v.stats],
   ['awards', 'Awards Race', v.awards],

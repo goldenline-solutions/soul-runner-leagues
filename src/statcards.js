@@ -313,25 +313,31 @@ const ORDER = ['GP', 'WINS', 'LOSSES', 'WIN%', 'PPG', 'RPG', 'APG', 'SPG', 'BPG'
 const PER_GAME = [['POINTS', 'PPG'], ['REBOUNDS', 'RPG'], ['ASSISTS', 'APG'], ['STEALS', 'SPG'], ['BLOCKS', 'BPG'], ['TURNOVERS', 'TOPG']];
 const rank = label => (ORDER.includes(label) ? ORDER.indexOf(label) : ORDER.length);
 
+// Read cards (newest first) as one block per mode: each stat from the newest card that has it,
+// plus per-game figures where the screen gave totals and games played.
+function modeBlocks(rows) {
+  const modes = new Map();
+  for (const r of rows) {
+    const block = modes.get(r.mode) ?? modes.set(r.mode, { mode: r.mode, name: MODES[r.mode] ?? MODES[''], updated: r.read_at, stats: new Map() }).get(r.mode);
+    for (const s of JSON.parse(r.stats)) if (!block.stats.has(s.label)) block.stats.set(s.label, s.value);
+  }
+  const order = Object.keys(MODES);
+  return [...modes.values()].sort((a, b) => order.indexOf(a.mode) - order.indexOf(b.mode)).map(b => {
+    const gp = Number(b.stats.get('GP'));
+    for (const [total, each] of PER_GAME) {
+      if (gp > 0 && /^\d+$/.test(b.stats.get(total) ?? '') && !b.stats.has(each)) b.stats.set(each, (Number(b.stats.get(total)) / gp).toFixed(1));
+    }
+    return { ...b, stats: [...b.stats].map(([label, value]) => ({ label, value })).sort((x, y) => rank(x.label) - rank(y.label)) };
+  });
+}
+
 // What a profile shows: one block per mode, each stat from the newest card that has it.
 // cards: every card of the player (no pictures), newest first, for the owner to manage.
 export async function playerCards(db, playerId) {
   const rows = await db.all(`SELECT id, status, mode, stats, created_at, read_at, (registration_id IS NOT NULL) AS signup
     FROM stat_cards WHERE player_id = ? AND status <> 'removed' ORDER BY id DESC`, playerId);
-  const modes = new Map();
-  for (const r of rows.filter(x => x.status === 'read')) {
-    const block = modes.get(r.mode) ?? modes.set(r.mode, { mode: r.mode, name: MODES[r.mode] ?? MODES[''], updated: r.read_at, stats: new Map() }).get(r.mode);
-    for (const s of JSON.parse(r.stats)) if (!block.stats.has(s.label)) block.stats.set(s.label, s.value);
-  }
-  const order = Object.keys(MODES);
   return {
-    modes: [...modes.values()].sort((a, b) => order.indexOf(a.mode) - order.indexOf(b.mode)).map(b => {
-      const gp = Number(b.stats.get('GP'));
-      for (const [total, each] of PER_GAME) {
-        if (gp > 0 && /^\d+$/.test(b.stats.get(total) ?? '') && !b.stats.has(each)) b.stats.set(each, (Number(b.stats.get(total)) / gp).toFixed(1));
-      }
-      return { ...b, stats: [...b.stats].map(([label, value]) => ({ label, value })).sort((x, y) => rank(x.label) - rank(y.label)) };
-    }),
+    modes: modeBlocks(rows.filter(x => x.status === 'read')),
     cards: rows.map(r => ({ id: r.id, status: r.status, mode: r.mode, name: MODES[r.mode] ?? MODES[''], count: JSON.parse(r.stats).length, signup: r.signup, created_at: r.created_at })),
   };
 }
@@ -394,4 +400,33 @@ export async function readCardImage(db, playerId, actor, cardId) {
     WHERE c.id = ? AND c.player_id = ?`, cardId, playerId);
   if (!row?.image) throw new UserError('Screenshot not found.', 404);
   return { mime: row.mime, data: Buffer.from(row.image), cache: 'private, max-age=3600' };
+}
+
+// ---------- the free agent board ----------
+
+// Everyone without a team who is in the free agent pool, signed up through the site, or has 2K
+// stats read from a screenshot: who they are and their stats per mode, for owners to scout
+// before the draft. Public, like the profiles the same numbers already show on.
+export async function freeAgentBoard(db) {
+  const [players, cards, regs] = await Promise.all([
+    db.all(`SELECT p.id, p.discord_tag AS tag, p.positions, p.free_agent, p.photo_version FROM players p
+      WHERE NOT EXISTS (SELECT 1 FROM roster_slots s WHERE s.player_id = p.id) ORDER BY lower(p.discord_tag)`),
+    db.all("SELECT player_id, mode, stats, read_at FROM stat_cards WHERE status = 'read' AND player_id IS NOT NULL ORDER BY id DESC"),
+    db.all("SELECT data FROM registrations WHERE kind = 'player' AND status = 'approved' ORDER BY id"),
+  ]);
+  const wants = new Map(); // tag -> the league their sign-up asked for
+  for (const r of regs) {
+    const data = JSON.parse(r.data);
+    if (data.form === 'signup' && data.discordTag) wants.set(String(data.discordTag).toLowerCase(), data.league === 'premier' ? 'premier' : 'gleague');
+  }
+  const byPlayer = new Map();
+  for (const c of cards) (byPlayer.get(c.player_id) ?? byPlayer.set(c.player_id, []).get(c.player_id)).push(c);
+  const list = players
+    .filter(p => p.free_agent || wants.has(p.tag.toLowerCase()) || byPlayer.has(p.id))
+    .map(p => ({
+      id: p.id, tag: p.tag, positions: p.positions, photo_version: p.photo_version, league: wants.get(p.tag.toLowerCase()) ?? '',
+      modes: Object.fromEntries(modeBlocks(byPlayer.get(p.id) ?? []).map(b => [b.mode, Object.fromEntries(b.stats.map(s => [s.label, s.value]))])),
+    }));
+  const seen = new Set(list.flatMap(p => Object.keys(p.modes)));
+  return { modes: Object.keys(MODES).filter(m => seen.has(m)).map(m => ({ mode: m, name: MODES[m] })), players: list };
 }

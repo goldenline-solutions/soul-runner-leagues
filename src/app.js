@@ -55,7 +55,7 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
       return api.bootstrap(db, {
         admin: ctx.admin, userId: auth.userId(ctx.cookies), discordLogin: discord.enabled,
         roleTeams: access.teams, roleLogin: discord.roles, adminVia: ctx.adminVia, rolesExpired: access.expired,
-        scheduling: scheduling ? { tz, staffTeams: access.staffTeams } : null, drafting, signup: signups,
+        scheduling: scheduling ? { tz, staffTeams: access.staffTeams } : null, drafting, signup: signups, statCards: cards,
       });
     }],
     ['GET', /^\/api\/games\/(\d+)$/, ctx => api.gameDetail(db, id(ctx.params[0]))],
@@ -205,6 +205,11 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
     ['PUT', /^\/api\/players\/(\d+)\/photo$/, async ctx => api.savePlayerPhoto(db, id(ctx.params[0]), await ctx.actor(), ctx.body), { maxBody: 2e6 }],
     ['DELETE', /^\/api\/players\/(\d+)\/photo$/, async ctx => api.deletePlayerPhoto(db, id(ctx.params[0]), await ctx.actor())],
     ['GET', /^\/api\/players\/(\d+)\/photo$/, ctx => api.readPlayerPhoto(db, id(ctx.params[0]), ctx.query.has('v')), { raw: true }],
+    // The free agent board: everyone without a team and the 2K stats read from their screenshots.
+    ['GET', /^\/api\/freeagents$/, () => {
+      if (!cards) throw new UserError('Stat cards are not turned on for this site.', 404);
+      return statcards.freeAgentBoard(db);
+    }],
     // 2K stat cards on a profile: the owner or the commissioner uploads screenshots, the bot reads them.
     ['POST', /^\/api\/players\/(\d+)\/cards$/, async ctx => {
       if (!cards) throw new UserError('Stat cards are not turned on for this site.', 404);

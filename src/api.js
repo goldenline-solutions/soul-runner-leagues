@@ -44,7 +44,7 @@ async function getSetting(db, key) {
 // roleTeams: teams this person manages through their Discord roles. adminVia: 'password', 'discord' or null.
 // scheduling: { tz, staffTeams } when the scheduling pages are on (src/schedule.js), else null.
 // drafting: the draft page is on (src/draft.js).
-export async function bootstrap(db, { admin, userId = null, discordLogin = false, roleTeams = [], roleLogin = false, adminVia = admin ? 'password' : null, rolesExpired = false, scheduling = null, drafting = false, signup = false }) {
+export async function bootstrap(db, { admin, userId = null, discordLogin = false, roleTeams = [], roleLogin = false, adminVia = admin ? 'password' : null, rolesExpired = false, scheduling = null, drafting = false, signup = false, statCards = false }) {
   const user = userId ? await db.get('SELECT discord_id, discord_name FROM users WHERE id = ?', userId) : null;
   const count = sql => db.get(`SELECT COUNT(*)::int AS n FROM ${sql}`).then(r => r.n);
   // Everything else is read at the same time: one wait, not one per query.
@@ -92,6 +92,8 @@ export async function bootstrap(db, { admin, userId = null, discordLogin = false
       player_id: claimed?.id ?? null, pending_id: pending?.player_id ?? null, suggest_id: suggest?.id ?? null,
       scheduling: Boolean(scheduling), schedules, draft: Boolean(drafting),
       signup: Boolean(signup), // the Registration page has the player sign-up form (src/signup.js)
+      // Only when 2K stat cards are on: the site has the Free Agents board (src/statcards.js).
+      ...(statCards ? { stat_cards: true } : {}),
       // Commissioners only: open profile claims and new registrations, for the menu.
       ...(waiting ? { pending: { claims: waiting[0], registrations: waiting[1] } } : {}),
     },

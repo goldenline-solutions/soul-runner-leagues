@@ -163,6 +163,17 @@ test('sign-up screenshots are read, and show on the profile once the sign-up is 
     assert.deepEqual(profile.cards.modes.map(m => [m.mode, m.name, m.stats]), [['rec', 'Rec', [{ label: 'PPG', value: '21.4' }, { label: 'APG', value: '6.2' }]]]);
     assert.equal(profile.cards.cards.length, 2);
     assert.ok(profile.cards.cards.every(c => c.signup));
+
+    // The free agent board lists them with those stats and the league they signed up for.
+    const board = (await call('GET', '/api/freeagents')).json;
+    assert.deepEqual(board.modes, [{ mode: 'rec', name: 'Rec' }]);
+    const mine = board.players.find(p => p.id === player.id);
+    assert.deepEqual([mine.tag, mine.league, mine.modes], ['cardguy', signup().league === 'premier' ? 'premier' : 'gleague', { rec: { PPG: '21.4', APG: '6.2' } }]);
+    assert.equal((await call('GET', '/api/bootstrap')).json.me.stat_cards, true);
+    // Signed to a team, they are no longer on it.
+    const team = await db.get('SELECT id FROM teams ORDER BY id LIMIT 1');
+    await db.run('UPDATE roster_slots SET player_id = ? WHERE team_id = ? AND slot = (SELECT MIN(slot) FROM roster_slots WHERE team_id = ?)', player.id, team.id, team.id);
+    assert.ok(!(await call('GET', '/api/freeagents')).json.players.some(p => p.id === player.id));
   } finally {
     close();
   }
@@ -220,6 +231,8 @@ test('profile uploads: owner or commissioner only, newest card wins, a card can 
 test('off without STAT_CARDS=1: profiles carry no cards and uploads are refused', async () => {
   const { db, call, close } = await site();
   try {
+    assert.equal((await call('GET', '/api/freeagents')).status, 404);
+    assert.equal((await call('GET', '/api/bootstrap')).json.me.stat_cards, undefined);
     const { id } = await db.get("INSERT INTO players (discord_tag) VALUES ('plain') RETURNING id");
     assert.equal((await call('GET', `/api/players/${id}`)).json.cards, undefined);
     assert.equal((await call('POST', `/api/players/${id}/cards`, { admin: true, body: { images: [png()] } })).status, 404);
