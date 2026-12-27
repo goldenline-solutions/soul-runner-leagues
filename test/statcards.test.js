@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { connectLocal } from '../src/db-local.js';
 import { createApp } from '../src/app.js';
+import { myRegistration } from '../src/signup.js';
 import { parseCard, readCard, settle, cardMode, readWaiting, MAX_UPLOAD } from '../src/statcards.js';
 
 const png = (bytes = 40) => `data:image/png;base64,${Buffer.alloc(bytes, 7).toString('base64')}`;
@@ -132,6 +133,10 @@ test('sign-up screenshots are read, and show on the profile once the sign-up is 
   try {
     await call('POST', '/api/register', { body: signup() });
     const [reg] = (await call('GET', '/api/admin/registrations', { admin: true })).json;
+    // Logged in under the name they typed, the site knows their sign-up is waiting.
+    const account = { discord_id: '900', discord_name: 'CardGuy' };
+    assert.deepEqual(await myRegistration(db, account), { status: 'new', league: 'gleague' });
+    assert.equal(await myRegistration(db, { discord_id: '901', discord_name: 'someone else' }), null);
 
     // The reader is handed each waiting picture once: the first is a Rec card, the second is not a card.
     const seen = [];
@@ -164,16 +169,24 @@ test('sign-up screenshots are read, and show on the profile once the sign-up is 
     assert.equal(profile.cards.cards.length, 2);
     assert.ok(profile.cards.cards.every(c => c.signup));
 
-    // The free agent board lists them with those stats and the league they signed up for.
-    const board = (await call('GET', '/api/freeagents')).json;
+    assert.deepEqual(await myRegistration(db, account), { status: 'approved', league: 'gleague' });
+    // Their profile says they are registered.
+    assert.equal(profile.registered, signup().league === 'premier' ? 'premier' : 'gleague');
+    // The Registered Players page lists them with those stats and the league they signed up for.
+    const board = (await call('GET', '/api/registered')).json;
     assert.deepEqual(board.modes, [{ mode: 'rec', name: 'Rec' }]);
     const mine = board.players.find(p => p.id === player.id);
-    assert.deepEqual([mine.tag, mine.league, mine.modes], ['cardguy', signup().league === 'premier' ? 'premier' : 'gleague', { rec: { PPG: '21.4', APG: '6.2' } }]);
+    assert.deepEqual([mine.tag, mine.league, mine.team_id, mine.modes], ['cardguy', signup().league === 'premier' ? 'premier' : 'gleague', null, { rec: { PPG: '21.4', APG: '6.2' } }]);
     assert.equal((await call('GET', '/api/bootstrap')).json.me.stat_cards, true);
-    // Signed to a team, they are no longer on it.
+    // Signed to a team, they are still on it as registered, with that team.
     const team = await db.get('SELECT id FROM teams ORDER BY id LIMIT 1');
     await db.run('UPDATE roster_slots SET player_id = ? WHERE team_id = ? AND slot = (SELECT MIN(slot) FROM roster_slots WHERE team_id = ?)', player.id, team.id, team.id);
-    assert.ok(!(await call('GET', '/api/freeagents')).json.players.some(p => p.id === player.id));
+    assert.equal((await call('GET', '/api/registered')).json.players.find(p => p.id === player.id).team_id, team.id);
+    // A free agent with no sign-up and no stats is listed while they have no team, not after.
+    const { id: other } = await db.get("INSERT INTO players (discord_tag, free_agent) VALUES ('loosefa', TRUE) RETURNING id");
+    assert.equal((await call('GET', '/api/registered')).json.players.find(p => p.id === other).league, '');
+    await db.run('UPDATE roster_slots SET player_id = ? WHERE team_id = ? AND slot = (SELECT MAX(slot) FROM roster_slots WHERE team_id = ?)', other, team.id, team.id);
+    assert.ok(!(await call('GET', '/api/registered')).json.players.some(p => p.id === other));
   } finally {
     close();
   }
@@ -231,7 +244,7 @@ test('profile uploads: owner or commissioner only, newest card wins, a card can 
 test('off without STAT_CARDS=1: profiles carry no cards and uploads are refused', async () => {
   const { db, call, close } = await site();
   try {
-    assert.equal((await call('GET', '/api/freeagents')).status, 404);
+    assert.equal((await call('GET', '/api/registered')).status, 404);
     assert.equal((await call('GET', '/api/bootstrap')).json.me.stat_cards, undefined);
     const { id } = await db.get("INSERT INTO players (discord_tag) VALUES ('plain') RETURNING id");
     assert.equal((await call('GET', `/api/players/${id}`)).json.cards, undefined);

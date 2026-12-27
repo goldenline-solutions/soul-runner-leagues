@@ -516,7 +516,7 @@ Players' own 2K numbers on their profile, under **2K Stats · self-reported**, a
 league's box score stats, one block per mode: Rec, City, Theater, Proving Grounds, Pro-Am. The
 numbers are read off screenshots of the game's **2K Card stats page** (one screenshot per mode):
 
-With it on, the site also has a **Free Agents** page (`#freeagents`, `GET /api/freeagents`): everyone without a team who is in the free agent pool, signed up through the site or has stats read from a screenshot, with those stats per 2K mode, sortable, for owners to scout before the draft.
+With it or `SIGNUP` on, the site has a **Registered Players** page (`#registered`, `GET /api/registered`): everyone with an approved sign-up (with their team, if any), plus anyone without a team who is in the free agent pool or has stats read from a screenshot, with those stats per 2K mode, searchable and sortable. Players check there that their registration is approved; owners scout there before the draft. A logged-in player also sees "Registered ✓" or "Registration pending" next to their name, and an approved sign-up shows as a REGISTERED badge on the profile.
 
 - the screenshots attached to a **sign-up** (they show on the profile once the sign-up is approved);
 - screenshots the profile's owner (or a commissioner) **uploads from the profile page** later.

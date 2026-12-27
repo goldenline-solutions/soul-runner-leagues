@@ -680,6 +680,17 @@ function claimLine(playerId) {
   return `<p class="muted">${line}</p><p class="msg" id="claimMsg" role="status"></p>`;
 }
 
+// On a profile: this player's sign-up is approved. On your own profile also when it is still
+// waiting, or missing.
+function regLine(playerId, registered) {
+  const { me } = store.data;
+  const names = { premier: 'Premier League', gleague: 'G-League' };
+  if (registered) return `<p class="reg-line"><a class="badge reg" href="#registered">✓ REGISTERED</a> <span class="muted">Signed up for the ${names[registered]}. Approved by a commissioner.</span></p>`;
+  if (me.player_id !== playerId || !me.signup) return '';
+  if (me.registration?.status === 'new') return '<p class="reg-line"><span class="badge">REGISTRATION PENDING</span> <span class="muted">A commissioner has not approved it yet.</span></p>';
+  return '<p class="reg-line muted">You have not registered to play yet. <a href="#players">Register to play</a>.</p>';
+}
+
 // ---------- Find your profile (#claim) ----------
 // The header only knows a profile is yours when its name matches your Discord name. This page
 // lists every record nobody has claimed, to search by in-game name, Steam name or team.
@@ -731,7 +742,7 @@ const pctCell = x => (x === null ? '—' : `${(x * 100).toFixed(1)}%`);
 
 // #player/ID, or #player/ID?league=gleague for someone who has played in both leagues.
 player.after = async (el, id, query) => {
-  const { player: p, games: every, aliases, past = [], cards = null } = await api(`/api/players/${id}`);
+  const { player: p, games: every, aliases, past = [], cards = null, registered = '' } = await api(`/api/players/${id}`);
   const d = store.data, { me } = d;
   const pid = Number(id);
   const canEdit = me.admin || me.player_id === pid;
@@ -803,6 +814,7 @@ player.after = async (el, id, query) => {
         <h2>${esc(p.tag)}</h2>
         ${build ? '<p class="archetype pending" aria-live="polite"><span>ARCHETYPE</span><strong>Generating name…</strong><em>Reading this player\'s stats.</em></p>'
     : `<p class="archetype locked"><span>ARCHETYPE</span><strong>Not unlocked yet</strong><em>Shows after ${ARCHETYPE_MIN_GAMES} games with a box score.</em></p>`}
+        ${regLine(pid, registered)}
         ${claimLine(pid)}
         ${canEdit ? '<p class="msg" id="photoMsg" role="status"></p>' : ''}
       </div>
@@ -1143,7 +1155,12 @@ export function registration(_id, query) {
   // Old links to the owner and sponsor forms, from when all three were on this page.
   const old = query?.get('form');
   if (PARTNER_FORMS.some(([k]) => k === old)) { location.replace(`#partners?form=${old}`); return ''; }
+  const reg = store.data.me.registration;
+  const have = !reg ? '' : reg.status === 'approved'
+    ? '<p class="reg-status ok" role="status"><strong>You are already registered</strong> and approved. See the <a href="#registered">registered players</a>. Send the form again only to change your answers.</p>'
+    : '<p class="reg-status" role="status"><strong>Your registration is in.</strong> A commissioner has not approved it yet. You do not need to send it again.</p>';
   return `<div class="panel"><div class="page-head"><h2>Player Registration</h2></div>
+    ${have}
     ${REG_NOTE}
     ${registrationForms().player}
     <p class="muted reg-other">Registering a team or interested in sponsoring? Use the <a href="#partners">team and sponsor forms</a>.</p>

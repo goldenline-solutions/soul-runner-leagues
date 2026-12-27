@@ -9,6 +9,7 @@
 //
 // Off unless STAT_CARDS=1.
 import { UserError } from './league.js';
+import { approvedSignups } from './signup.js';
 
 export const statCardsOn = env => env?.STAT_CARDS === '1';
 
@@ -402,29 +403,28 @@ export async function readCardImage(db, playerId, actor, cardId) {
   return { mime: row.mime, data: Buffer.from(row.image), cache: 'private, max-age=3600' };
 }
 
-// ---------- the free agent board ----------
+// ---------- the Registered Players page ----------
 
-// Everyone without a team who is in the free agent pool, signed up through the site, or has 2K
-// stats read from a screenshot: who they are and their stats per mode, for owners to scout
-// before the draft. Public, like the profiles the same numbers already show on.
-export async function freeAgentBoard(db) {
-  const [players, cards, regs] = await Promise.all([
-    db.all(`SELECT p.id, p.discord_tag AS tag, p.positions, p.free_agent, p.photo_version FROM players p
-      WHERE NOT EXISTS (SELECT 1 FROM roster_slots s WHERE s.player_id = p.id) ORDER BY lower(p.discord_tag)`),
+// Everyone with an approved sign-up (on a team or not), plus anyone without a team who is in the
+// free agent pool or has 2K stats read from a screenshot: who they are, their team, and their
+// stats per mode. Players check here that they are registered; owners scout here before the
+// draft. Public, like the profiles the same numbers already show on.
+// league: what their sign-up asked for ('' = no approved sign-up). team_id: null = free agent.
+export async function registeredBoard(db) {
+  const [players, cards, signups] = await Promise.all([
+    db.all(`SELECT p.id, p.discord_tag AS tag, p.discord_id, p.positions, p.free_agent, p.photo_version,
+        (SELECT MIN(s.team_id) FROM roster_slots s WHERE s.player_id = p.id) AS team_id
+      FROM players p ORDER BY lower(p.discord_tag)`),
     db.all("SELECT player_id, mode, stats, read_at FROM stat_cards WHERE status = 'read' AND player_id IS NOT NULL ORDER BY id DESC"),
-    db.all("SELECT data FROM registrations WHERE kind = 'player' AND status = 'approved' ORDER BY id"),
+    approvedSignups(db),
   ]);
-  const wants = new Map(); // tag -> the league their sign-up asked for
-  for (const r of regs) {
-    const data = JSON.parse(r.data);
-    if (data.form === 'signup' && data.discordTag) wants.set(String(data.discordTag).toLowerCase(), data.league === 'premier' ? 'premier' : 'gleague');
-  }
   const byPlayer = new Map();
   for (const c of cards) (byPlayer.get(c.player_id) ?? byPlayer.set(c.player_id, []).get(c.player_id)).push(c);
   const list = players
-    .filter(p => p.free_agent || wants.has(p.tag.toLowerCase()) || byPlayer.has(p.id))
+    .map(p => ({ ...p, league: signups.league(p) }))
+    .filter(p => p.league || (p.team_id === null && (p.free_agent || byPlayer.has(p.id))))
     .map(p => ({
-      id: p.id, tag: p.tag, positions: p.positions, photo_version: p.photo_version, league: wants.get(p.tag.toLowerCase()) ?? '',
+      id: p.id, tag: p.tag, positions: p.positions, photo_version: p.photo_version, league: p.league, team_id: p.team_id,
       modes: Object.fromEntries(modeBlocks(byPlayer.get(p.id) ?? []).map(b => [b.mode, Object.fromEntries(b.stats.map(s => [s.label, s.value]))])),
     }));
   const seen = new Set(list.flatMap(p => Object.keys(p.modes)));

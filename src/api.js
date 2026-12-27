@@ -4,7 +4,7 @@ import { STAT_KEYS, UserError, saveGame, deleteGame, playerIdForTag, fillRosters
 import { schedulingTeams } from './schedule.js';
 import { listPastSeasons, playerPast } from './pastseason.js';
 import { summary as draftSummary } from './draft.js';
-import { applySignup, imageCounts } from './signup.js';
+import { applySignup, imageCounts, myRegistration } from './signup.js';
 
 const sumCols = STAT_KEYS.map(k => `SUM(b.${k})::int AS ${k}`).join(', ');
 
@@ -48,7 +48,7 @@ export async function bootstrap(db, { admin, userId = null, discordLogin = false
   const user = userId ? await db.get('SELECT discord_id, discord_name FROM users WHERE id = ?', userId) : null;
   const count = sql => db.get(`SELECT COUNT(*)::int AS n FROM ${sql}`).then(r => r.n);
   // Everything else is read at the same time: one wait, not one per query.
-  const [owned, schedules, claimed, pending, named, waiting, draft,
+  const [owned, schedules, claimed, pending, named, waiting, draft, registration,
     leagues, teams, roster, weeks, series, games, players, news, allstar, rules, pastSeasons] = await Promise.all([
     // The teams this person owns: they can manage those rosters on the site. Captains cannot.
     user ? db.all("SELECT team_id FROM team_staff WHERE discord_id = ? AND role = 'owner'", user.discord_id) : [],
@@ -66,6 +66,8 @@ export async function bootstrap(db, { admin, userId = null, discordLogin = false
     ]) : null,
     // The pre-season draft, once a commissioner has announced it: { id, name, status, starts_at }.
     drafting ? draftSummary(db, { commissioner: Boolean(admin) }) : null,
+    // Their own sign-up, so the site can tell them it arrived and when it is approved.
+    signup && user ? myRegistration(db, user) : null,
     db.all('SELECT * FROM leagues ORDER BY sort'),
     db.all('SELECT * FROM teams ORDER BY name'),
     db.all(`SELECT rs.team_id, rs.slot, p.id AS player_id, p.discord_tag AS tag
@@ -92,8 +94,10 @@ export async function bootstrap(db, { admin, userId = null, discordLogin = false
       player_id: claimed?.id ?? null, pending_id: pending?.player_id ?? null, suggest_id: suggest?.id ?? null,
       scheduling: Boolean(scheduling), schedules, draft: Boolean(drafting),
       signup: Boolean(signup), // the Registration page has the player sign-up form (src/signup.js)
-      // Only when 2K stat cards are on: the site has the Free Agents board (src/statcards.js).
+      // Only when 2K stat cards are on (src/statcards.js): profiles and the Registered Players page show them.
       ...(statCards ? { stat_cards: true } : {}),
+      // Logged in with a sign-up of their own: { status: 'approved' | 'new', league }.
+      ...(registration ? { registration } : {}),
       // Commissioners only: open profile claims and new registrations, for the menu.
       ...(waiting ? { pending: { claims: waiting[0], registrations: waiting[1] } } : {}),
     },

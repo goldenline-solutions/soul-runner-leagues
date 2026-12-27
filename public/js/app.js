@@ -29,8 +29,8 @@ const PAGES = [
   ['scheduling', 'Scheduling', scheduling, { nav: 'Game Times', when: () => store.data.me.scheduling }],
   // The pre-season draft: shown once a commissioner has set one up (commissioners) or announced it.
   ['draft', 'Draft', draft, { when: () => store.data.me.draft && Boolean(store.data.draft) }],
-  // Players without a team and the 2K stats read from their screenshots, to scout before the draft.
-  ['freeagents', 'Free Agent Board', board, { nav: 'Free Agents', when: () => store.data.me.stat_cards }],
+  // Everyone with an approved sign-up, and free agents, with the 2K stats read from their screenshots.
+  ['registered', 'Registered Players', board, { nav: 'Registered Players', when: () => store.data.me.signup || store.data.me.stat_cards }],
   ['standings', 'Standings', v.standingsView],
   ['stats', 'Player Stats', v.stats],
   ['awards', 'Awards Race', v.awards],
@@ -49,7 +49,8 @@ const PAGES = [
 const HIDDEN = { box: v.box, player: v.player, team: v.team, claim: v.claimFinder };
 const HIDDEN_UNDER = { box: 'schedule', player: 'stats', team: 'premierTeams', claim: 'stats' };
 // Old addresses from before the Affiliate League became the G-League.
-const MOVED = { affiliate: 'gleagueTeams', affiliateSchedule: 'gleagueSchedule' };
+// And from before the Free Agent Board became Registered Players.
+const MOVED = { affiliate: 'gleagueTeams', affiliateSchedule: 'gleagueSchedule', freeagents: 'registered' };
 
 function parseHash() {
   const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');
@@ -129,8 +130,13 @@ function discordButton(cls) {
   const name = `<a class="${cls}" href="${profile ? `#player/${profile}` : '#claim'}" title="${title}">${esc(user.name)}</a>`;
   // Nobody's profile yet: say so next to the name, since the name alone does not look like a link to it.
   const nudge = profile ? '' : ` <a class="${cls} claim-nudge" href="#claim">Claim your profile</a>`;
-  if (cls === 'staff-nav') return name + nudge;
-  return `${name}${nudge} <button class="link-btn" data-discord-logout>Log out</button>`;
+  // Their sign-up: approved, or still waiting for a commissioner.
+  const reg = store.data.me.registration;
+  const chip = !reg ? '' : reg.status === 'approved'
+    ? ` <a class="${cls} reg-chip" href="#registered" title="Your registration is approved. See the list of registered players.">Registered ✓</a>`
+    : ` <a class="${cls} reg-chip waiting" href="#registered" title="A commissioner has not approved your registration yet.">Registration pending</a>`;
+  if (cls === 'staff-nav') return name + chip + nudge;
+  return `${name}${chip}${nudge} <button class="link-btn" data-discord-logout>Log out</button>`;
 }
 
 function render() {

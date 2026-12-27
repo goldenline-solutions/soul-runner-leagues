@@ -64,6 +64,8 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
     })],
     ['GET', /^\/api\/players\/(\d+)$/, async ctx => {
       const log = await api.playerLog(db, id(ctx.params[0]));
+      // registered: the league their approved sign-up is for ('' = none). Only with sign-up on.
+      if (signups) log.registered = await signup.playerRegistration(db, log.player.id);
       return cards ? { ...log, cards: await statcards.playerCards(db, log.player.id) } : log;
     }],
     ['GET', /^\/api\/awards$/, ctx => api.awards(db, ctx.voter().id)],
@@ -205,10 +207,11 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
     ['PUT', /^\/api\/players\/(\d+)\/photo$/, async ctx => api.savePlayerPhoto(db, id(ctx.params[0]), await ctx.actor(), ctx.body), { maxBody: 2e6 }],
     ['DELETE', /^\/api\/players\/(\d+)\/photo$/, async ctx => api.deletePlayerPhoto(db, id(ctx.params[0]), await ctx.actor())],
     ['GET', /^\/api\/players\/(\d+)\/photo$/, ctx => api.readPlayerPhoto(db, id(ctx.params[0]), ctx.query.has('v')), { raw: true }],
-    // The free agent board: everyone without a team and the 2K stats read from their screenshots.
-    ['GET', /^\/api\/freeagents$/, () => {
-      if (!cards) throw new UserError('Stat cards are not turned on for this site.', 404);
-      return statcards.freeAgentBoard(db);
+    // The Registered Players page: approved sign-ups and free agents, with the 2K stats read from
+    // their screenshots.
+    ['GET', /^\/api\/registered$/, () => {
+      if (!cards && !signups) throw new UserError('Player sign-up is not turned on for this site.', 404);
+      return statcards.registeredBoard(db);
     }],
     // 2K stat cards on a profile: the owner or the commissioner uploads screenshots, the bot reads them.
     ['POST', /^\/api\/players\/(\d+)\/cards$/, async ctx => {

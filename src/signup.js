@@ -122,6 +122,47 @@ export function saveSignupDiscord(db, registrationId, discordId) {
   });
 }
 
+// ---------- who is registered ----------
+// A player is registered once their sign-up is approved. A sign-up belongs to a player by the
+// Discord account the bot found for it, or by the name they typed.
+
+const leagueOf = league => (league === 'premier' ? 'premier' : 'gleague');
+const SIGNUPS = "r.kind = 'player' AND r.data::jsonb->>'form' = 'signup'";
+
+// For a list of players: league(player) is 'premier', 'gleague' or '' (not registered).
+// player: { tag, discord_id }.
+export async function approvedSignups(db) {
+  const rows = await db.all("SELECT data FROM registrations WHERE kind = 'player' AND status = 'approved' ORDER BY id");
+  const byTag = new Map(), byAccount = new Map();
+  for (const r of rows) {
+    const data = JSON.parse(r.data);
+    if (data.form !== 'signup') continue;
+    if (data.discordTag) byTag.set(String(data.discordTag).toLowerCase(), leagueOf(data.league));
+    if (data.discordId) byAccount.set(String(data.discordId), leagueOf(data.league));
+  }
+  return { league: p => (p.discord_id && byAccount.get(String(p.discord_id))) || byTag.get(p.tag.toLowerCase()) || '' };
+}
+
+// One player, for their profile: the league they are registered for, or ''.
+export async function playerRegistration(db, playerId) {
+  const row = await db.get(`SELECT r.data::jsonb->>'league' AS league FROM registrations r JOIN players p ON p.id = ?
+    WHERE ${SIGNUPS} AND r.status = 'approved'
+      AND (lower(r.data::jsonb->>'discordTag') = lower(p.discord_tag) OR (p.discord_id IS NOT NULL AND r.data::jsonb->>'discordId' = p.discord_id))
+    ORDER BY r.id DESC LIMIT 1`, playerId);
+  return row ? leagueOf(row.league) : '';
+}
+
+// The logged-in person's own sign-up: { status: 'approved' | 'new', league }, or null when they
+// have none. An approved one wins over a newer one still waiting.
+export async function myRegistration(db, user) {
+  const row = await db.get(`SELECT r.status, r.data::jsonb->>'league' AS league FROM registrations r
+    WHERE ${SIGNUPS} AND r.status IN ('new', 'approved')
+      AND (r.data::jsonb->>'discordId' = ? OR lower(r.data::jsonb->>'discordTag') = lower(?)
+        OR lower(r.data::jsonb->>'discordTag') = (SELECT lower(discord_tag) FROM players WHERE discord_id = ?))
+    ORDER BY (r.status = 'approved') DESC, r.id DESC LIMIT 1`, user.discord_id, user.discord_name, user.discord_id);
+  return row ? { status: row.status, league: leagueOf(row.league) } : null;
+}
+
 // ---------- the Discord post (bot/signup.js) ----------
 
 // Sign-ups the bot has not posted yet, oldest first. Other registrations are never posted.
