@@ -222,7 +222,7 @@ export function signupAfter(el) {
       repaint();
       drawShots();
       $('#blurbCount', form).textContent = '0 / 600';
-      setMsg(msg, 'Registration received. What happens next:', 'ok');
+      setMsg(msg, 'You are registered. What happens next:', 'ok');
       const steps = document.createElement('ol');
       steps.className = 'signup-next';
       const step = (...parts) => { const li = document.createElement('li'); li.append(...parts); steps.append(li); };
@@ -235,7 +235,7 @@ export function signupAfter(el) {
         a.textContent = 'Join the Discord server →';
         step('Join the league\'s Discord server if you are not in it yet, so the league can reach you. ', a);
       } else step('Join the league\'s Discord server if you are not in it yet, so the league can reach you.');
-      step('A commissioner approves your registration.');
+      { const a = document.createElement('a'); a.href = '#registered'; a.textContent = 'Registered Players'; step('Your name is on the ', a, ' page now.'); }
       step('Log in with Discord on this site. Your hours are already saved as your availability, and your stats screenshots show on your profile.');
       msg.after(steps);
     } catch (err) {

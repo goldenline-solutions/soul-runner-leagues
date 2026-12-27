@@ -128,14 +128,18 @@ test('the real reader: Tesseract reads the sample cards and real 2K Card stats p
   }
 });
 
-test('sign-up screenshots are read, and show on the profile once the sign-up is approved', async () => {
+test('sign-up screenshots are read, and show on the profile', async () => {
   const { db, call, close } = await site({ SIGNUP: '1', STAT_CARDS: '1' });
   try {
     await call('POST', '/api/register', { body: signup() });
     const [reg] = (await call('GET', '/api/admin/registrations', { admin: true })).json;
-    // Logged in under the name they typed, the site knows their sign-up is waiting.
+    // Logged in under the name they typed, the site knows they are registered. A sign-up still
+    // waiting from before sign-ups registered on their own says so.
     const account = { discord_id: '900', discord_name: 'CardGuy' };
+    assert.deepEqual(await myRegistration(db, account), { status: 'approved', league: 'gleague' });
+    await db.run("UPDATE registrations SET status = 'new'");
     assert.deepEqual(await myRegistration(db, account), { status: 'new', league: 'gleague' });
+    await db.run("UPDATE registrations SET status = 'approved'");
     assert.equal(await myRegistration(db, { discord_id: '901', discord_name: 'someone else' }), null);
 
     // The reader is handed each waiting picture once: the first is a Rec card, the second is not a card.
@@ -157,11 +161,11 @@ test('sign-up screenshots are read, and show on the profile once the sign-up is 
     assert.deepEqual([await nextId(), (await db.get('SELECT COUNT(*)::int AS n FROM stat_cards')).n], [before, 2]);
     await db.run("UPDATE stat_cards SET status = 'unreadable' WHERE status = 'removed'");
     assert.deepEqual((await db.all('SELECT status, mode, player_id FROM stat_cards ORDER BY id')), [
-      { status: 'read', mode: 'rec', player_id: null }, { status: 'unreadable', mode: '', player_id: null },
+      { status: 'read', mode: 'rec', player_id: 1 }, { status: 'unreadable', mode: '', player_id: 1 },
     ]);
 
-    // Approving the sign-up makes the player; the next pass ties the cards to them.
-    await call('PATCH', `/api/admin/registrations/${reg.id}`, { admin: true, body: { status: 'approved' } });
+    // The sign-up made the player; the next pass ties the cards to them.
+    assert.equal(reg.status, 'approved');
     await readWaiting(db, read);
     const player = await db.get("SELECT id FROM players WHERE discord_tag = 'cardguy'");
     const profile = (await call('GET', `/api/players/${player.id}`)).json;

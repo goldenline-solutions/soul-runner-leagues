@@ -84,22 +84,22 @@ test('the site: off without SIGNUP=1; on, a sign-up reaches the commissioner wit
     assert.equal(inviteUrl({ DISCORD_INVITE_URL: 'https://evil.test/discord.gg/abc' }), '');
     assert.equal(inviteUrl({}), '');
 
-    // Approving adds the player with their positions and weekly hours.
-    assert.equal((await call('PATCH', `/api/admin/registrations/${reg.id}`, { admin: true, body: { status: 'approved' } })).status, 200);
+    // Signing up registers the player at once, with their positions and weekly hours: no approval.
+    assert.equal(reg.status, 'approved');
     const player = await db.get("SELECT id, positions FROM players WHERE discord_tag = 'newguy'");
     assert.equal(player.positions, 'PG,SG');
     assert.deepEqual(await db.get('SELECT tz, weekly FROM player_availability WHERE player_id = ?', player.id), { tz: 'America/Chicago', weekly });
 
     // A second sign-up by the same player never replaces what the record already has.
     await call('POST', '/api/register', { body: good({ discordTag: 'newguy', positions: ['C'], tz: 'America/Denver', images: [] }) });
-    const [again] = (await call('GET', '/api/admin/registrations', { admin: true })).json;
-    await call('PATCH', `/api/admin/registrations/${again.id}`, { admin: true, body: { status: 'approved' } });
     assert.equal((await db.get('SELECT positions FROM players WHERE id = ?', player.id)).positions, 'PG,SG');
     assert.equal((await db.get('SELECT tz FROM player_availability WHERE player_id = ?', player.id)).tz, 'America/Chicago');
 
-    // Approve all: every new player registration at once; sponsors are left alone.
+    // Approve all, for sign-ups still waiting from before sign-ups registered on their own:
+    // every new player registration at once; sponsors are left alone.
     await call('POST', '/api/register', { body: good({ discordTag: 'bulk1', images: [] }) });
     await call('POST', '/api/register', { body: good({ discordTag: 'bulk2', images: [] }) });
+    await db.run("UPDATE registrations SET status = 'new' WHERE data::jsonb->>'discordTag' IN ('bulk1', 'bulk2')");
     await call('POST', '/api/register', { body: { kind: 'sponsor', name: 'Waits', email: 'w@b.co', description: 'Hats' } });
     assert.equal((await call('POST', '/api/admin/registrations/approve-players')).status, 401);
     assert.deepEqual((await call('POST', '/api/admin/registrations/approve-players', { admin: true })).json, { ok: true, approved: 2 });
@@ -113,26 +113,21 @@ test('the site: off without SIGNUP=1; on, a sign-up reaches the commissioner wit
   }
 });
 
-test('an approved sign-up is in the draft pool: for the draft being set up, and for the next one made', async () => {
+test('a sign-up is in the draft pool: for the draft being set up, and for the next one made', async () => {
   const { createDraft, state } = await import('../src/draft.js');
   const { db, call, close } = await site({ SIGNUP: '1', DRAFT: '1' });
   try {
-    const approve = async tag => {
-      await call('POST', '/api/register', { body: good({ discordTag: tag, images: [] }) });
-      const [reg] = (await call('GET', '/api/admin/registrations', { admin: true })).json;
-      assert.equal((await call('PATCH', `/api/admin/registrations/${reg.id}`, { admin: true, body: { status: 'approved' } })).status, 200);
-    };
+    const approve = async tag => assert.equal((await call('POST', '/api/register', { body: good({ discordTag: tag, images: [] }) })).status, 200);
     const pool = async () => (await state(db, { viewer: { commissioner: true } })).pool.map(p => p.tag).sort();
 
-    await approve('early');            // approved before any draft exists
-    await call('POST', '/api/register', { body: good({ discordTag: 'waiting', images: [] }) });   // never approved
+    await approve('early');            // signed up before any draft exists
     await createDraft(db);
     assert.deepEqual(await pool(), ['early']);
 
-    await approve('late');             // approved while the draft is being set up
+    await approve('late');             // signed up while the draft is being set up
     assert.deepEqual(await pool(), ['early', 'late']);
 
-    // Once the draft is live, an approval no longer changes the pool.
+    // Once the draft is live, a sign-up no longer changes the pool.
     await db.run("UPDATE drafts SET status = 'live'");
     await approve('toolate');
     assert.equal((await db.get('SELECT COUNT(*)::int AS n FROM draft_entries')).n, 2);

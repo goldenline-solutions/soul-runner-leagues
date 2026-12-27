@@ -9,7 +9,7 @@
 // positions and weekly availability onto that record when it has none yet.
 //
 // Off unless SIGNUP=1; without it the Registration page keeps the old free agent form.
-import { UserError } from './league.js';
+import { UserError, playerIdForTag } from './league.js';
 import { validTz } from './tz.js';
 import { POSITIONS } from './solo.js';
 import { declareSignup } from './draft.js';
@@ -62,10 +62,14 @@ export function readSignup(body) {
   };
 }
 
+// A sign-up registers the player right away: no commissioner approval. It is saved as approved
+// and the player record is made (or found by name) and filled in. A commissioner can still
+// archive a sign-up in the Commissioner's Desk, which takes the player off the registered list.
 export async function saveSignup(db, body) {
   const { data, images } = readSignup(body);
   return db.tx(async t => {
-    const { id } = await t.get("INSERT INTO registrations (kind, data) VALUES ('player', ?) RETURNING id", JSON.stringify(data));
+    const { id } = await t.get("INSERT INTO registrations (kind, status, data) VALUES ('player', 'approved', ?) RETURNING id", JSON.stringify(data));
+    await applySignup(t, await playerIdForTag(t, data.discordTag), data);
     for (const [i, img] of images.entries()) {
       await t.run('INSERT INTO registration_images (registration_id, seq, mime, image) VALUES (?, ?, ?, ?)', id, i + 1, img.mime, img.image);
     }

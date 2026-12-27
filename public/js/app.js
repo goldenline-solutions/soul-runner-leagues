@@ -133,7 +133,7 @@ function discordButton(cls) {
   // Their sign-up: approved, or still waiting for a commissioner.
   const reg = store.data.me.registration;
   const chip = !reg ? '' : reg.status === 'approved'
-    ? ` <a class="${cls} reg-chip" href="#registered" title="Your registration is approved. See the list of registered players.">Registered ✓</a>`
+    ? ` <a class="${cls} reg-chip" href="#registered" title="You are registered. See the list of registered players.">Registered ✓</a>`
     : ` <a class="${cls} reg-chip waiting" href="#registered" title="A commissioner has not approved your registration yet.">Registration pending</a>`;
   if (cls === 'staff-nav') return name + chip + nudge;
   return `${name}${chip}${nudge} <button class="link-btn" data-discord-logout>Log out</button>`;

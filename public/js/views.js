@@ -685,7 +685,7 @@ function claimLine(playerId) {
 function regLine(playerId, registered) {
   const { me } = store.data;
   const names = { premier: 'Premier League', gleague: 'G-League' };
-  if (registered) return `<p class="reg-line"><a class="badge reg" href="#registered">✓ REGISTERED</a> <span class="muted">Signed up for the ${names[registered]}. Approved by a commissioner.</span></p>`;
+  if (registered) return `<p class="reg-line"><a class="badge reg" href="#registered">✓ REGISTERED</a> <span class="muted">Signed up for the ${names[registered]}.</span></p>`;
   if (me.player_id !== playerId || !me.signup) return '';
   if (me.registration?.status === 'new') return '<p class="reg-line"><span class="badge">REGISTRATION PENDING</span> <span class="muted">A commissioner has not approved it yet.</span></p>';
   return '<p class="reg-line muted">You have not registered to play yet. <a href="#players">Register to play</a>.</p>';
@@ -1157,7 +1157,7 @@ export function registration(_id, query) {
   if (PARTNER_FORMS.some(([k]) => k === old)) { location.replace(`#partners?form=${old}`); return ''; }
   const reg = store.data.me.registration;
   const have = !reg ? '' : reg.status === 'approved'
-    ? '<p class="reg-status ok" role="status"><strong>You are already registered</strong> and approved. See the <a href="#registered">registered players</a>. Send the form again only to change your answers.</p>'
+    ? '<p class="reg-status ok" role="status"><strong>You are already registered.</strong> See the <a href="#registered">registered players</a>. Send the form again only to change your answers.</p>'
     : '<p class="reg-status" role="status"><strong>Your registration is in.</strong> A commissioner has not approved it yet. You do not need to send it again.</p>';
   return `<div class="panel"><div class="page-head"><h2>Player Registration</h2></div>
     ${have}

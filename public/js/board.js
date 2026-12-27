@@ -1,4 +1,4 @@
-// Registered Players: everyone whose sign-up a commissioner approved, and free agents, with the 2K
+// Registered Players: everyone who signed up, and free agents, with the 2K
 // stats read from the screenshots they sent (src/statcards.js). Players check here that they are
 // registered; owners scout here before the draft. Stats are self-reported; league stats, when a
 // player has any, are on their profile.
@@ -13,17 +13,17 @@ const state = { mode: null, pos: '', league: '', team: '', q: '', sort: 'PPG', d
 function mine() {
   const { me } = store.data;
   const reg = me.registration;
-  if (reg?.status === 'approved') return `<p class="reg-status ok" role="status"><strong>You are registered</strong> for the ${WANTS[reg.league]} league. Your registration is approved.</p>`;
+  if (reg?.status === 'approved') return `<p class="reg-status ok" role="status"><strong>You are registered</strong> for the ${WANTS[reg.league]} league. Your name is on this list.</p>`;
   if (reg) return '<p class="reg-status" role="status"><strong>Registration received.</strong> A commissioner has not approved it yet. Your name shows here once they do.</p>';
   if (me.user && me.signup) return '<p class="reg-status" role="status">You have not registered yet. <a href="#players">Register to play</a>.</p>';
-  if (!me.user && me.discord_login) return '<p class="muted"><a href="/api/auth/discord">Log in with Discord</a> to see whether your own registration is approved.</p>';
+  if (!me.user && me.discord_login) return '<p class="muted"><a href="/api/auth/discord">Log in with Discord</a> to see your own registration.</p>';
   return '';
 }
 
 export function board() {
   return `<div class="panel"><h2>Registered Players</h2>
     ${mine()}
-    <p class="muted">Everyone whose registration a commissioner has approved, and free agents. The 2K stats are read from
+    <p class="muted">Everyone who has registered, and free agents. The 2K stats are read from
       the screenshots players sent in: self-reported from the game, not from league play. Open a player for their full profile.</p>
     <div id="boardBody"><p class="muted">Loading players…</p></div>
   </div>`;
@@ -36,7 +36,7 @@ function render(el) {
   const { modes, players } = state.data;
   const body = $('#boardBody', el);
   if (!players.length) {
-    body.innerHTML = '<p>No registered players yet. Players show here once a commissioner approves their registration.</p>';
+    body.innerHTML = '<p>No registered players yet. Players show here as soon as they register.</p>';
     return;
   }
   if (!modes.some(m => m.mode === state.mode)) {
@@ -83,7 +83,7 @@ function render(el) {
     : `<td class="muted" colspan="${COLUMNS.length}">${others.length ? `No stats for this mode. Has ${esc(others.join(', '))}.` : 'No 2K stats sent in yet.'}</td>`}
         </tr>`;
   }).join('')}</tbody>
-    </table></div>` : `<p>No player matches${q ? ` "${esc(state.q)}"` : ' those filters'}. A name that is missing has not been approved yet, or has not registered.</p>`}
+    </table></div>` : `<p>No player matches${q ? ` "${esc(state.q)}"` : ' those filters'}. A name that is missing has not registered.</p>`}
     ${store.data.me.player_id ? `<p class="muted">Your numbers missing or out of date? Add screenshots on <a href="#player/${store.data.me.player_id}">your profile</a>.</p>` : ''}`;
   if (typing !== null) {
     const box = $('#boardSearch', el);
