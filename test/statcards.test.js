@@ -218,10 +218,14 @@ test('profile uploads: owner or commissioner only, newest card wins, a card can 
     assert.deepEqual(profile.modes, [{ mode: 'city', name: 'City', updated: profile.modes[0].updated,
       stats: [{ label: 'PPG', value: '15.5' }, { label: 'RPG', value: '4.0' }, { label: 'APG', value: '4.0' }] }]);
 
-    // The screenshot is for the owner and the commissioner; removing the newer card brings the older figures back.
+    // A card the reader got stats from shows its screenshot to everyone; a picture that is not
+    // read (yet) is for the owner and the commissioner. Removing the newer card brings the older figures back.
     const newest = profile.cards[0].id;
+    assert.equal((await call('GET', `${cards}/${newest}/image`)).bytes.length, 42);
+    await db.run("UPDATE stat_cards SET status = 'unreadable' WHERE id = ?", newest);
     assert.equal((await call('GET', `${cards}/${newest}/image`)).status, 401);
     assert.equal((await call('GET', `${cards}/${newest}/image`, { admin: true })).bytes.length, 42);
+    await db.run("UPDATE stat_cards SET status = 'read' WHERE id = ?", newest);
     assert.equal((await call('DELETE', `${cards}/${newest}`)).status, 401);
     assert.equal((await call('DELETE', `${cards}/${newest}`, { admin: true })).status, 200);
     profile = (await call('GET', `/api/players/${id}`)).json.cards;

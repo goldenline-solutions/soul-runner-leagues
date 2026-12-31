@@ -6,7 +6,7 @@ import { desk } from './desk.js';
 import { renderTicker } from './ticker.js';
 import { scheduling, leaveScheduling } from './scheduling.js';
 import { history } from './history.js';
-import { board } from './board.js';
+import { board, freeAgents } from './board.js';
 import { draft } from './draft.js';
 
 // [route, page title, view, options]
@@ -31,6 +31,8 @@ const PAGES = [
   ['draft', 'Draft', draft, { when: () => store.data.me.draft && Boolean(store.data.draft) }],
   // Everyone with an approved sign-up, and free agents, with the 2K stats read from their screenshots.
   ['registered', 'Registered Players', board, { nav: 'Registered Players', when: () => store.data.me.signup || store.data.me.stat_cards }],
+  // The same list, only players without a team: for owners to scout.
+  ['freeagents', 'Free Agents', freeAgents, { nav: 'Free Agents', when: () => store.data.me.signup || store.data.me.stat_cards }],
   ['standings', 'Standings', v.standingsView],
   ['stats', 'Player Stats', v.stats],
   ['awards', 'Awards Race', v.awards],
@@ -49,8 +51,7 @@ const PAGES = [
 const HIDDEN = { box: v.box, player: v.player, team: v.team, claim: v.claimFinder };
 const HIDDEN_UNDER = { box: 'schedule', player: 'stats', team: 'premierTeams', claim: 'stats' };
 // Old addresses from before the Affiliate League became the G-League.
-// And from before the Free Agent Board became Registered Players.
-const MOVED = { affiliate: 'gleagueTeams', affiliateSchedule: 'gleagueSchedule', freeagents: 'registered' };
+const MOVED = { affiliate: 'gleagueTeams', affiliateSchedule: 'gleagueSchedule' };
 
 function parseHash() {
   const [path, query = ''] = location.hash.replace(/^#\/?/, '').split('?');

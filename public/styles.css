@@ -238,8 +238,12 @@ textarea { resize: vertical; width: 100%; }
 .reg-status.ok { border-color: rgba(60, 220, 130, .4); background: rgba(60, 220, 130, .08); }
 .reg-chip { color: #6ee7a8; font-weight: 700; white-space: nowrap; }
 .reg-chip.waiting { color: var(--text-2); }
+.board-player { display: inline-flex; align-items: center; gap: 8px; }
+.board-pic { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
+.card-shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 10px 0 6px; }
+.card-shots img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); }
 .board-table tr.mine td { background: rgba(60, 220, 130, .06); }
-.board-table td:nth-child(4) { white-space: nowrap; }
+.board-table td.pos { white-space: nowrap; }
 .toolbar input[type="search"] { padding: 8px 12px; font-size: 14px; width: min(100%, 210px); }
 .badge.live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
 

@@ -67,7 +67,7 @@ export function signupForm(honey) {
       </fieldset>
 
       <fieldset class="signup-block"><legend>4. Stats screenshots <span class="muted">(optional, up to ${MAX_IMAGES})</span></legend>
-        <p class="muted">Your 2K Card stats page for each mode you play (Rec, City, Theater, Proving Grounds). The numbers on them show on your profile; only commissioners see the pictures.</p>
+        <p class="muted">Your 2K Card stats page for each mode you play (Rec, City, Theater, Proving Grounds). The numbers and the pictures show on your profile, for team owners to scout.</p>
         <label class="shot-drop" id="shotDrop"><input type="file" id="shotInput" accept="image/png,image/jpeg,image/webp" multiple>
           <span><b>Choose pictures</b> or drop them here</span></label>
         <ul class="shot-list" id="shotList" aria-live="polite"></ul>

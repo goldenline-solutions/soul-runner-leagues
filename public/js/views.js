@@ -118,7 +118,7 @@ function leagueCards() {
     return `<a class="link-card league-card" href="#${leagueRoute(l.id, 'home')}">
       <span class="eyebrow">${esc(l.season_name.toUpperCase())}</span><strong>${esc(l.name)}</strong>
       ${line('Teams', table.length)}
-      ${line('First place', top?.gp ? `${esc(top.team.name)} · ${top.sw}–${top.sl}` : 'Season not started')}
+      ${line('First place', top?.gp ? `${esc(top.team.name)} · ${top.sw}–${top.sl}` : table.length ? 'Season not started' : 'Coming soon')}
       ${g ? line('Game of the Week', `${esc(g.home.team.name)} vs ${esc(g.away.team.name)}`) : ''}
       <span class="link-card-cta">Standings, stats and schedule <span aria-hidden="true">→</span></span></a>`;
   }).join('');
@@ -209,8 +209,20 @@ const LEAGUE_ABOUT = {
   affiliate: (teams, weekends) => `The G-League is Soul Runner's second league, with its own season, standings and stats. ${teams} teams, most of them partnered with a Premier team, play each other four times over ${weekends} weekends, one best-of-three matchup per weekend. A player can be on a G-League team and a Premier team at the same time.`,
 };
 
+// A league with no teams this season: its pages say it is coming, not an empty table.
+function leagueSoon(id, page) {
+  const l = store.data.leagueById.get(id);
+  return `<div class="panel league-page">
+    ${leagueTabs(id, page)}
+    <div class="page-head"><div><span class="eyebrow">COMING SOON</span><h2>${esc(l.name)}</h2></div>${leagueSwitch(id, page)}</div>
+    <p class="reg-status soon" role="status"><strong>The ${esc(l.name)} is coming soon.</strong> It is not running at the moment: this season is ${esc(store.data.leagues.filter(x => teamsIn(x.id).length).map(x => x.name).join(' and ') || 'not set up yet')} only. Teams, schedule and stats will show here when it starts.</p>
+    <p><a class="promo-link" href="#players">Register to play →</a> <a class="promo-link ghost" href="#freeagents">See the free agents</a></p>
+  </div>`;
+}
+
 export function league(id) {
   const d = store.data;
+  if (!teamsIn(id).length) return leagueSoon(id, 'home');
   // Before a season's schedule is posted, the league's own blurb says what is coming.
   const weekends = d.weeks.filter(w => w.league_id === id).length;
   const about = weekends ? LEAGUE_ABOUT[id]?.(teamsIn(id).length, weekends) : '';
@@ -267,6 +279,7 @@ const wrap = table => `<div class="table-wrap">${table}</div>`;
 export function teams(league) {
   const d = store.data;
   const names = teamsIn(league);
+  if (!names.length) return leagueSoon(league, 'teams');
   const title = `${esc(d.leagueById.get(league).name)} Teams &amp; Rosters`;
   const selected = new URLSearchParams(location.hash.split('?')[1]).get('team') || '';
   const table = new Map(standings(league).map(r => [r.team.id, r]));
@@ -454,6 +467,7 @@ export function schedule(league) {
   const l = d.leagueById.get(league);
   const cw = currentWeek(league);
   const weeks = d.weeks.filter(w => w.league_id === league);
+  if (!teamsIn(league).length) return leagueSoon(league, 'schedule');
   return `<div class="panel">
     ${leagueTabs(league, 'schedule')}
     <div class="page-head"><div><h2>${esc(l.season_name)}</h2><p>${esc(l.blurb)}</p></div>${leagueSwitch(league, 'schedule')}</div>
@@ -758,12 +772,16 @@ player.after = async (el, id, query) => {
   // 2K stat cards (src/statcards.js): what the bot read off this player's own screenshots.
   const waitingCards = cards ? cards.cards.filter(c => c.status === 'waiting').length : 0;
   const CARD_MODES = [['rec', 'Rec'], ['city', 'City'], ['proam', 'Pro-Am'], ['theater', 'Theater'], ['proving', 'Proving Grounds'], ['', 'Other']];
+  // The screenshots the stats were read from: shown to everyone, so owners can check the numbers.
+  const shots = cards ? cards.cards.filter(c => c.status === 'read') : [];
   const cardNote = c => (c.status === 'waiting' ? 'waiting to be read' : c.status === 'unreadable' ? 'could not be read' : `${esc(c.name)} · ${c.count} stat${c.count === 1 ? '' : 's'}`);
   const cardBox = !cards || (!cards.modes.length && !canEdit) ? '' : `<section class="k2-stats" aria-labelledby="cardHeading">
       <div class="section-head"><h3 id="cardHeading">2K Stats</h3><span class="badge">SELF-REPORTED</span></div>
-      <p class="muted small">Read automatically from this player's own stat card screenshots. Not league games, and not checked by the league.</p>
+      <p class="muted small">Read automatically from this player's own stat card screenshots, shown below. Not league games, and not checked by the league.</p>
       ${cards.modes.map(m => `<h4 class="card-mode">${esc(m.name)}</h4>
       <div class="stats card-tiles">${m.stats.map(s => `<div class="stat"><strong>${esc(s.value)}</strong><span>${esc(s.label)}</span></div>`).join('')}</div>`).join('')}
+      ${shots.length ? `<h4 class="card-mode">Stat screenshots</h4>
+      <div class="card-shots">${shots.map(c => `<a href="/api/players/${pid}/cards/${c.id}/image" target="_blank" rel="noopener" title="Open the full screenshot"><img src="/api/players/${pid}/cards/${c.id}/image" alt="${esc(p.tag)}: ${esc(c.name)} stat card screenshot" loading="lazy"></a>`).join('')}</div>` : ''}
       ${!cards.modes.length ? `<p class="muted">${waitingCards ? 'Your screenshots are waiting to be read. This takes about a minute.' : 'No 2K stats yet. Upload screenshots of your 2K Card stats page.'}</p>` : ''}
       ${canEdit ? `<div class="card-tools">
         <label class="promo-link btn-small file-btn">Upload stat cards<input type="file" id="cardFiles" accept="image/png,image/jpeg,image/webp" multiple></label>

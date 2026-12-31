@@ -230,7 +230,7 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
     }],
     ['GET', /^\/api\/players\/(\d+)\/cards\/(\d+)\/image$/, async ctx => {
       if (!cards) throw new UserError('Stat cards are not turned on for this site.', 404);
-      return statcards.readCardImage(db, id(ctx.params[0]), await ctx.actor(), id(ctx.params[1]));
+      return statcards.readCardImage(db, id(ctx.params[0]), () => ctx.actor(), id(ctx.params[1]));
     }, { raw: true }],
 
     // Scheduling: a player's weekly availability, a team's best times, and game time requests

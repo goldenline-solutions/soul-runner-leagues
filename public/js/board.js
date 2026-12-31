@@ -7,7 +7,7 @@ import { $, api, esc, store } from './core.js';
 const COLUMNS = ['GP', 'WIN%', 'PPG', 'RPG', 'APG', 'SPG', 'BPG', 'TOPG', 'FG%', '3PT%', 'FT%'];
 const POSITIONS = ['PG', 'SG', 'SF', 'PF', 'C'];
 const WANTS = { premier: 'Premier', gleague: 'G-League' };
-const state = { mode: null, pos: '', league: '', team: '', q: '', sort: 'PPG', dir: -1, data: null };
+const state = { mode: null, pos: '', league: '', team: '', q: '', sort: 'PPG', dir: -1, data: null, only: '' };
 
 // What the logged-in person's own sign-up is doing, at the top of the page.
 function mine() {
@@ -20,7 +20,18 @@ function mine() {
   return '';
 }
 
+// The Free Agents page: the same list, only players without a team.
+export function freeAgents() {
+  state.only = 'fa';
+  return `<div class="panel"><h2>Free Agents</h2>
+    <p class="muted">Every player without a team, to scout. The 2K stats are read from the screenshots players sent in:
+      self-reported from the game, not from league play. Open a player for their profile, photo and stat screenshots.</p>
+    <div id="boardBody"><p class="muted">Loading free agents…</p></div>
+  </div>`;
+}
+
 export function board() {
+  state.only = '';
   return `<div class="panel"><h2>Registered Players</h2>
     ${mine()}
     <p class="muted">Everyone who has registered, and free agents. The 2K stats are read from
@@ -33,10 +44,12 @@ const num = v => (v === undefined || v === '' ? null : Number(String(v).replace(
 const posList = p => p.positions.split(',').map(s => s.trim()).filter(Boolean);
 
 function render(el) {
-  const { modes, players } = state.data;
+  const { modes } = state.data;
+  const fa = state.only === 'fa';
+  const players = fa ? state.data.players.filter(p => p.team_id === null) : state.data.players;
   const body = $('#boardBody', el);
   if (!players.length) {
-    body.innerHTML = '<p>No registered players yet. Players show here as soon as they register.</p>';
+    body.innerHTML = fa ? '<p>No free agents right now.</p>' : '<p>No registered players yet. Players show here as soon as they register.</p>';
     return;
   }
   if (!modes.some(m => m.mode === state.mode)) {
@@ -46,7 +59,7 @@ function render(el) {
   const q = state.q.trim().toLowerCase();
   const teamName = p => (p.team_id === null ? '' : store.data.teams.find(t => t.id === p.team_id)?.name ?? '');
   const shown = players.filter(p => (!state.pos || posList(p).includes(state.pos)) && (!state.league || p.league === state.league)
-    && (!state.team || (state.team === 'fa') === (p.team_id === null))
+    && (fa || !state.team || (state.team === 'fa') === (p.team_id === null))
     && (!q || p.tag.toLowerCase().includes(q) || teamName(p).toLowerCase().includes(q)));
   const stat = (p, key) => num(p.modes[state.mode]?.[key]);
   const byName = (a, b) => a.tag.localeCompare(b.tag, undefined, { sensitivity: 'base' });
@@ -67,18 +80,18 @@ function render(el) {
       ${modes.length ? `<label>2K mode <select data-board="mode">${modes.map(m => option(m.mode, `${esc(m.name)} (${players.filter(p => p.modes[m.mode]).length})`, state.mode)).join('')}</select></label>` : ''}
       <label>Position <select data-board="pos">${option('', 'All positions', state.pos)}${POSITIONS.map(p => option(p, p, state.pos)).join('')}</select></label>
       <label>Signed up for <select data-board="league">${option('', 'Either league', state.league)}${Object.entries(WANTS).map(([k, v]) => option(k, v, state.league)).join('')}</select></label>
-      <label>Team <select data-board="team">${option('', 'Everyone', state.team)}${option('fa', 'Free agents only', state.team)}${option('team', 'On a team', state.team)}</select></label>
+      ${fa ? '' : `<label>Team <select data-board="team">${option('', 'Everyone', state.team)}${option('fa', 'Free agents only', state.team)}${option('team', 'On a team', state.team)}</select></label>`}
     </div>
-    <p class="muted" role="status">${shown.length} of ${players.length} players shown. ${players.filter(p => p.league).length} registered, ${withStats} with 2K stats.</p>
+    <p class="muted" role="status">${shown.length} of ${players.length} ${fa ? 'free agents' : 'players'} shown. ${players.filter(p => p.league).length} registered, ${withStats} with 2K stats.</p>
     ${shown.length ? `<div class="table-wrap"><table class="data-table board-table">
-      <thead><tr>${head('player', 'Player')}<th>Registered</th><th>Team</th><th>Pos</th>${COLUMNS.map(c => head(c, c, 'num')).join('')}</tr></thead>
+      <thead><tr>${head('player', 'Player')}<th>Registered</th>${fa ? '' : '<th>Team</th>'}<th>Pos</th>${COLUMNS.map(c => head(c, c, 'num')).join('')}</tr></thead>
       <tbody>${sorted.map(p => {
     const stats = p.modes[state.mode];
     const others = Object.keys(p.modes).filter(m => m !== state.mode).map(m => modes.find(x => x.mode === m)?.name).filter(Boolean);
-    return `<tr${p.id === store.data.me.player_id ? ' class="mine"' : ''}><td><a href="#player/${p.id}">${esc(p.tag)}</a>${p.id === store.data.me.player_id ? ' <span class="muted small">(you)</span>' : ''}</td>
+    return `<tr${p.id === store.data.me.player_id ? ' class="mine"' : ''}><td><a class="board-player" href="#player/${p.id}">${p.photo_version > 0 ? `<img class="board-pic" src="/api/players/${p.id}/photo?v=${p.photo_version}" alt="" loading="lazy" width="28" height="28">` : ''}${esc(p.tag)}</a>${p.id === store.data.me.player_id ? ' <span class="muted small">(you)</span>' : ''}</td>
           <td>${p.league ? `<span class="badge reg">✓ ${WANTS[p.league].toUpperCase()}</span>` : '<span class="muted">Not yet</span>'}</td>
-          <td>${p.team_id === null ? '<span class="muted">Free agent</span>' : `<a href="#team/${p.team_id}">${esc(teamName(p))}</a>`}</td>
-          <td>${posList(p).map(esc).join(' / ') || '<span class="muted">–</span>'}</td>
+          ${fa ? '' : `<td>${p.team_id === null ? '<span class="muted">Free agent</span>' : `<a href="#team/${p.team_id}">${esc(teamName(p))}</a>`}</td>`}
+          <td class="pos">${posList(p).map(esc).join(' / ') || '<span class="muted">–</span>'}</td>
           ${stats ? COLUMNS.map(c => `<td class="num">${esc(stats[c] ?? '–')}</td>`).join('')
     : `<td class="muted" colspan="${COLUMNS.length}">${others.length ? `No stats for this mode. Has ${esc(others.join(', '))}.` : 'No 2K stats sent in yet.'}</td>`}
         </tr>`;
@@ -92,6 +105,7 @@ function render(el) {
   }
 }
 
+freeAgents.after = el => board.after(el);
 board.after = async el => {
   el.addEventListener('change', e => {
     const key = e.target.dataset.board;

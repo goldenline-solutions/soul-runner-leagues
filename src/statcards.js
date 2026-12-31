@@ -393,12 +393,14 @@ export async function setCardMode(db, playerId, actor, cardId, mode) {
   return { ok: true };
 }
 
-// The screenshot behind a card: for the profile's owner and the commissioner.
+// The screenshot behind a card. One the reader got stats from shows on the profile, for everyone
+// (scouting). Any other picture (not read yet, or not a stat card) is for the profile's owner
+// and the commissioner only. actor: a function, called only when the picture is not public.
 export async function readCardImage(db, playerId, actor, cardId) {
-  await ownProfile(db, playerId, actor);
-  const row = await db.get(`SELECT COALESCE(NULLIF(c.mime, ''), i.mime) AS mime, COALESCE(c.image, i.image) AS image FROM stat_cards c
+  const row = await db.get(`SELECT c.status, COALESCE(NULLIF(c.mime, ''), i.mime) AS mime, COALESCE(c.image, i.image) AS image FROM stat_cards c
     LEFT JOIN registration_images i ON i.registration_id = c.registration_id AND i.seq = c.seq
-    WHERE c.id = ? AND c.player_id = ?`, cardId, playerId);
+    WHERE c.id = ? AND c.player_id = ? AND c.status <> 'removed'`, cardId, playerId);
+  if (row?.status !== 'read') await ownProfile(db, playerId, await actor());
   if (!row?.image) throw new UserError('Screenshot not found.', 404);
   return { mime: row.mime, data: Buffer.from(row.image), cache: 'private, max-age=3600' };
 }
