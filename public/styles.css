@@ -242,8 +242,30 @@ textarea { resize: vertical; width: 100%; }
 .board-pic { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
 .card-shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 10px 0 6px; }
 .card-shots img { display: block; width: 100%; height: auto; border-radius: 10px; border: 1px solid var(--line); }
+.board-sort { display: none; }
+/* Phones: one card per player instead of a 15-column table. */
+@media (max-width: 720px) {
+  .board-tools { gap: 10px; }
+  .board-tools label { flex: 1 1 100%; display: grid; grid-template-columns: 96px 1fr; align-items: center; }
+  .board-tools label.board-sort { display: grid; }
+  .board-tools select, .board-tools input[type="search"] { width: 100%; min-width: 0; }
+  .board-wrap { overflow: visible; border: 0; background: none; }
+  .board-wrap table.board-table { min-width: 0; width: 100%; display: block; }
+  .board-table thead { display: none; }
+  .board-table tbody { display: grid; gap: 10px; }
+  .board-table tr { display: grid; grid-template-columns: repeat(12, 1fr); gap: 10px 8px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+  .board-table td { display: block; padding: 0; border: 0; min-width: 0; }
+  .board-table td.who { grid-column: 1 / -1; font-size: 17px; font-weight: 700; }
+  .board-table td.meta { grid-column: span 4; }
+  .board-table.fa td.meta { grid-column: span 6; }
+  .board-table td.num { grid-column: span 3; text-align: left; font-weight: 700; }
+  .board-table td.none { grid-column: 1 / -1; }
+  .board-table td[data-label]::before { content: attr(data-label); display: block; margin-bottom: 2px; color: var(--text-2); font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .board-table td.bpos { white-space: normal; }
+  .board-table .board-player { padding: 4px 0; }
+}
 .board-table tr.mine td { background: rgba(60, 220, 130, .06); }
-.board-table td.pos { white-space: nowrap; }
+.board-table td.bpos { white-space: nowrap; }
 .toolbar input[type="search"] { padding: 8px 12px; font-size: 14px; width: min(100%, 210px); }
 .badge.live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); }
 

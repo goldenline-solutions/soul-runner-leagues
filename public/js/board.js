@@ -75,25 +75,26 @@ function render(el) {
   // Typing in the search box redraws the list: keep the cursor where it was.
   const typing = document.activeElement?.id === 'boardSearch' ? document.activeElement.selectionStart : null;
   body.innerHTML = `
-    <div class="toolbar">
+    <div class="toolbar board-tools">
       <label>Search <input id="boardSearch" type="search" placeholder="Player or team name" autocomplete="off" value="${esc(state.q)}"></label>
       ${modes.length ? `<label>2K mode <select data-board="mode">${modes.map(m => option(m.mode, `${esc(m.name)} (${players.filter(p => p.modes[m.mode]).length})`, state.mode)).join('')}</select></label>` : ''}
       <label>Position <select data-board="pos">${option('', 'All positions', state.pos)}${POSITIONS.map(p => option(p, p, state.pos)).join('')}</select></label>
       <label>Signed up for <select data-board="league">${option('', 'Either league', state.league)}${Object.entries(WANTS).map(([k, v]) => option(k, v, state.league)).join('')}</select></label>
       ${fa ? '' : `<label>Team <select data-board="team">${option('', 'Everyone', state.team)}${option('fa', 'Free agents only', state.team)}${option('team', 'On a team', state.team)}</select></label>`}
+      <label class="board-sort">Sort by <select data-board-pick>${option('player', 'Name', state.sort)}${COLUMNS.map(c => option(c, c, state.sort)).join('')}</select></label>
     </div>
     <p class="muted" role="status">${shown.length} of ${players.length} ${fa ? 'free agents' : 'players'} shown. ${players.filter(p => p.league).length} registered, ${withStats} with 2K stats.</p>
-    ${shown.length ? `<div class="table-wrap"><table class="data-table board-table">
+    ${shown.length ? `<div class="table-wrap board-wrap"><table class="data-table board-table${fa ? ' fa' : ''}">
       <thead><tr>${head('player', 'Player')}<th>Registered</th>${fa ? '' : '<th>Team</th>'}<th>Pos</th>${COLUMNS.map(c => head(c, c, 'num')).join('')}</tr></thead>
       <tbody>${sorted.map(p => {
     const stats = p.modes[state.mode];
     const others = Object.keys(p.modes).filter(m => m !== state.mode).map(m => modes.find(x => x.mode === m)?.name).filter(Boolean);
-    return `<tr${p.id === store.data.me.player_id ? ' class="mine"' : ''}><td><a class="board-player" href="#player/${p.id}">${p.photo_version > 0 ? `<img class="board-pic" src="/api/players/${p.id}/photo?v=${p.photo_version}" alt="" loading="lazy" width="28" height="28">` : ''}${esc(p.tag)}</a>${p.id === store.data.me.player_id ? ' <span class="muted small">(you)</span>' : ''}</td>
-          <td>${p.league ? `<span class="badge reg">✓ ${WANTS[p.league].toUpperCase()}</span>` : '<span class="muted">Not yet</span>'}</td>
-          ${fa ? '' : `<td>${p.team_id === null ? '<span class="muted">Free agent</span>' : `<a href="#team/${p.team_id}">${esc(teamName(p))}</a>`}</td>`}
-          <td class="pos">${posList(p).map(esc).join(' / ') || '<span class="muted">–</span>'}</td>
-          ${stats ? COLUMNS.map(c => `<td class="num">${esc(stats[c] ?? '–')}</td>`).join('')
-    : `<td class="muted" colspan="${COLUMNS.length}">${others.length ? `No stats for this mode. Has ${esc(others.join(', '))}.` : 'No 2K stats sent in yet.'}</td>`}
+    return `<tr${p.id === store.data.me.player_id ? ' class="mine"' : ''}><td class="who"><a class="board-player" href="#player/${p.id}">${p.photo_version > 0 ? `<img class="board-pic" src="/api/players/${p.id}/photo?v=${p.photo_version}" alt="" loading="lazy" width="28" height="28">` : ''}${esc(p.tag)}</a>${p.id === store.data.me.player_id ? ' <span class="muted small">(you)</span>' : ''}</td>
+          <td class="meta" data-label="Registered">${p.league ? `<span class="badge reg">✓ ${WANTS[p.league].toUpperCase()}</span>` : '<span class="muted">Not yet</span>'}</td>
+          ${fa ? '' : `<td class="meta" data-label="Team">${p.team_id === null ? '<span class="muted">Free agent</span>' : `<a href="#team/${p.team_id}">${esc(teamName(p))}</a>`}</td>`}
+          <td class="meta bpos" data-label="Position">${posList(p).map(esc).join(' / ') || '<span class="muted">–</span>'}</td>
+          ${stats ? COLUMNS.map(c => `<td class="num" data-label="${c}">${esc(stats[c] ?? '–')}</td>`).join('')
+    : `<td class="muted none" colspan="${COLUMNS.length}">${others.length ? `No stats for this mode. Has ${esc(others.join(', '))}.` : 'No 2K stats sent in yet.'}</td>`}
         </tr>`;
   }).join('')}</tbody>
     </table></div>` : `<p>No player matches${q ? ` "${esc(state.q)}"` : ' those filters'}. A name that is missing has not registered.</p>`}
@@ -108,6 +109,11 @@ function render(el) {
 freeAgents.after = el => board.after(el);
 board.after = async el => {
   el.addEventListener('change', e => {
+    if ('boardPick' in e.target.dataset) { // the phone's "Sort by": names A to Z, numbers highest first
+      state.sort = e.target.value;
+      state.dir = state.sort === 'player' ? 1 : -1;
+      return render(el);
+    }
     const key = e.target.dataset.board;
     if (!key) return;
     state[key] = e.target.value;
