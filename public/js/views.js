@@ -19,6 +19,7 @@ export function overview() {
   const played = d.games.length;
   const next = currentWeek('premier') || currentWeek('affiliate');
   const leagueNames = d.leagues.map(leagueShort);
+  const soon = !d.weeks.length; // the season's schedule is not posted yet
   const latest = d.news[0];
   return `
   <a class="game-banner" href="${GAME_URL}" target="_blank" rel="noopener noreferrer">
@@ -29,7 +30,7 @@ export function overview() {
   </a>
   <section class="hero">
     <div class="hero-copy">
-      <div class="eyebrow">SEASON 1 · ${esc(leagueNames.join(' + ').toUpperCase())}</div>
+      <div class="eyebrow">${esc(seasonLabel().toUpperCase())} · ${soon ? 'COMING SOON' : esc(leagueNames.join(' + ').toUpperCase())}</div>
       <h1>Soul Runner<span>NBA 2k27 PC Leagues</span></h1>
       <p class="hero-tag">Two leagues. One court. Every possession counts.</p>
       <div class="hero-actions">
@@ -40,12 +41,14 @@ export function overview() {
     <div class="hero-art"><img class="hero-logo" src="/logo.png" alt="Soul Runner SR logo" width="400" height="400"></div>
   </section>
   <div class="stats stat-strip">
-    <div class="stat"><strong>${d.teams.length}</strong><span>TEAMS ACROSS TWO LEAGUES</span></div>
-    <div class="stat"><strong>${d.series.filter(s => s.stage === 'regular').length}</strong><span>BEST-OF-3 MATCHUPS</span></div>
-    <div class="stat"><strong>${played}</strong><span>GAMES IN THE BOOKS</span></div>
+    <div class="stat"><strong>${d.teams.length}</strong><span>TEAMS${d.leagues.filter(l => teamsIn(l.id).length).length > 1 ? ' ACROSS TWO LEAGUES' : ''}</span></div>
+    ${soon ? `<div class="stat"><strong>SOON</strong><span>${esc(seasonLabel().toUpperCase())} SCHEDULE</span></div>`
+    : `<div class="stat"><strong>${d.series.filter(s => s.stage === 'regular').length}</strong><span>BEST-OF-3 MATCHUPS</span></div>
+    <div class="stat"><strong>${played}</strong><span>GAMES IN THE BOOKS</span></div>`}
     ${next ? `<a class="stat stat-link" href="#${leagueRoute(next.week.league_id, 'schedule')}">
       <strong>WK ${pad2(next.week.number)}</strong><span>${next.live ? 'ON THE COURT NOW' : 'UP NEXT'} · ${esc(next.week.date_label).toUpperCase()}</span></a>` : ''}
   </div>
+  ${soon ? `<p class="reg-status soon" role="status"><strong>${esc(seasonLabel())} is coming soon.</strong> ${esc(d.leagues[0]?.blurb ?? '')}</p>` : ''}
   ${latest ? `<a class="news-flash" href="#news"><span class="eyebrow">FROM TYREEK'S DESK</span><strong>${esc(latest.title)}</strong><span class="arrow" aria-hidden="true">→</span></a>` : ''}
   ${registerCards()}
   ${leagueCards()}
@@ -101,6 +104,9 @@ function registerCards(heading = 'Join the Leagues') {
       <span class="link-card-cta">${cta} <span aria-hidden="true">→</span></span></a>`).join('')}</div>
   </section>`;
 }
+
+// "Season 2", from the Premier League's season name ("Premier: Season 2").
+const seasonLabel = () => (store.data.leagues[0]?.season_name ?? '').split(':').pop().trim() || 'The season';
 
 // One card per league on the landing page: who leads it, its Game of the Week, a way in.
 function leagueCards() {
@@ -205,7 +211,9 @@ const LEAGUE_ABOUT = {
 
 export function league(id) {
   const d = store.data;
-  const about = LEAGUE_ABOUT[id]?.(teamsIn(id).length, d.weeks.filter(w => w.league_id === id).length);
+  // Before a season's schedule is posted, the league's own blurb says what is coming.
+  const weekends = d.weeks.filter(w => w.league_id === id).length;
+  const about = weekends ? LEAGUE_ABOUT[id]?.(teamsIn(id).length, weekends) : '';
   const l = d.leagueById.get(id);
   const slug = leagueRoute(id, 'slug');
   const cw = currentWeek(id);
@@ -450,6 +458,7 @@ export function schedule(league) {
     ${leagueTabs(league, 'schedule')}
     <div class="page-head"><div><h2>${esc(l.season_name)}</h2><p>${esc(l.blurb)}</p></div>${leagueSwitch(league, 'schedule')}</div>
     ${cw ? `<p><a class="promo-link" href="#week-${league}-${cw.week.number}" data-scroll>Jump to ${cw.live ? 'this weekend' : 'the next weekend'} → Weekend ${pad2(cw.week.number)}</a></p>` : ''}
+    ${weeks.length ? '' : '<p class="reg-status soon" role="status"><strong>Schedule coming soon.</strong> The matchups will be posted here once they are set.</p>'}
     ${weeks.map(w => {
       const list = d.series.filter(s => s.week_id === w.id);
       const isCurrent = cw?.week.id === w.id;
@@ -1271,6 +1280,6 @@ export function news() {
       <time datetime="${esc(p.published_at)}">${esc(new Date(`${p.published_at.replace(' ', 'T')}Z`).toLocaleDateString(undefined, { month: 'long', day: 'numeric', year: 'numeric' }).toUpperCase())}</time>
       <h3>${esc(p.title)}</h3>
       ${p.body.split(/\n\s*\n/).map(par => `<p>${esc(par).replace(/\n/g, '<br>')}</p>`).join('')}
-    </article>`).join('') : '<p>Welcome to Soul Runner Season 1.</p>'}
+    </article>`).join('') : `<p>Welcome to Soul Runner ${esc(seasonLabel())}.</p>`}
   </div>`;
 }

@@ -24,8 +24,8 @@ const PAGES = [
   ['gleague', 'G-League', leaguePage('affiliate')],
   ['premierTeams', 'Premier Teams', () => v.teams('premier'), { nav: 'Teams' }],
   ['gleagueTeams', 'G-League Teams', () => v.teams('affiliate'), { under: 'premierTeams' }],
-  ['schedule', 'Premier: Season 1', () => v.schedule('premier'), { nav: 'Schedule' }],
-  ['gleagueSchedule', 'G-League: Season 1', () => v.schedule('affiliate'), { under: 'schedule' }],
+  ['schedule', 'Premier Schedule', () => v.schedule('premier'), { nav: 'Schedule' }],
+  ['gleagueSchedule', 'G-League Schedule', () => v.schedule('affiliate'), { under: 'schedule' }],
   ['scheduling', 'Scheduling', scheduling, { nav: 'Game Times', when: () => store.data.me.scheduling }],
   // The pre-season draft: shown once a commissioner has set one up (commissioners) or announced it.
   ['draft', 'Draft', draft, { when: () => store.data.me.draft && Boolean(store.data.draft) }],
