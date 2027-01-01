@@ -401,9 +401,13 @@ export const sendToFreeAgency = (db, teamId, playerId) => siteRelease(db, { team
 export const listTeamStaff = (db, teamId) => teamStaff(db, teamId);
 
 export async function addTeamStaff(db, teamId, body) {
-  const player = await db.get('SELECT discord_tag, discord_id FROM players WHERE id = ?', Number(body.player_id) || 0);
+  const player = await db.get('SELECT id, discord_tag, discord_id FROM players WHERE id = ?', Number(body.player_id) || 0);
   if (!player) throw new UserError('Choose a player.');
-  if (!player.discord_id) throw new UserError(`${player.discord_tag} is not linked to a Discord account yet. Run /roster link in Discord first.`, 409);
+  // A captain plays for the team; an owner does not have to.
+  if (body.role === 'captain' && !(await db.get('SELECT 1 AS x FROM roster_slots WHERE team_id = ? AND player_id = ?', teamId, player.id))) {
+    throw new UserError(`${player.discord_tag} is not on this team's roster. A captain has to be one of the team's players.`, 409);
+  }
+  if (!player.discord_id) throw new UserError(`${player.discord_tag} has not logged in to the site with Discord yet, so they cannot be given access.`, 409);
   await setStaff(db, { teamId, member: { id: player.discord_id, name: player.discord_tag }, role: body.role, source: 'site' });
   return teamStaff(db, teamId);
 }

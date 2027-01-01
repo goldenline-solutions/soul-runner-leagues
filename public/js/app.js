@@ -214,11 +214,11 @@ function openRosterEditor(teamId) {
       <h3 class="team-section-title">Owners and captains</h3>
       <div id="staffList"><p class="muted">Loading…</p></div>
       <div class="registration-grid">
-        <label>Player<select id="staffPlayer"><option value="">Choose a player</option>${store.data.players.filter(p => p.linked).map(p => `<option value="${p.id}">${esc(p.tag)}</option>`).join('')}</select></label>
-        <label>Position<select id="staffRole"><option value="owner">Owner</option><option value="captain">Captain</option></select></label>
+        <label>Position<select id="staffRole"><option value="captain">Captain</option><option value="owner">Owner</option></select></label>
+        <label>Player<select id="staffPlayer"></select></label>
       </div>
       <button type="button" id="staffAdd">Add</button>
-      <p class="muted small">Only players linked to a Discord account are listed (link one with /roster link in Discord). The bot gives them the team role and the Owner or Captain role.</p>
+      <p class="muted small">A captain comes from this team's roster. An owner can also be someone who does not play for the team. A player has to have logged in to the site with Discord first. The bot gives them the team role and the Owner or Captain role.</p>
       <p class="msg" id="staffMsg" role="status"></p>
     </section>`;
   dialog.showModal();
@@ -243,6 +243,17 @@ function openRosterEditor(teamId) {
         <button type="button" class="btn-ghost btn-small" data-staff-remove="${esc(st.discord_id)}" data-name="${esc(st.discord_name)}">Remove</button></li>`).join('')}</ol>`
       : '<p class="muted">No owner or captain set.</p>';
   };
+  // Captains: this team's players only. Owners: this team's players, then everyone else who has logged in.
+  const staffOptions = () => {
+    const byId = new Map(store.data.players.map(p => [p.id, p]));
+    const mine = SLOTS.map(([key]) => roster[key]).filter(r => r?.tag).map(r => byId.get(r.player_id) ?? { id: r.player_id, tag: r.tag, linked: false });
+    const option = p => `<option value="${p.id}"${p.linked ? '' : ' disabled'}>${esc(p.tag)}${p.linked ? '' : ' (has not logged in yet)'}</option>`;
+    const others = $('#staffRole').value === 'owner' ? store.data.players.filter(p => p.linked && !mine.some(m => m.id === p.id)) : [];
+    $('#staffPlayer').innerHTML = `<option value="">Choose a player</option>${mine.length ? `<optgroup label="${esc(t.name)}">${mine.map(option).join('')}</optgroup>` : ''}`
+      + (others.length ? `<optgroup label="Not on this team">${others.map(option).join('')}</optgroup>` : '');
+  };
+  staffOptions();
+  $('#staffRole').onchange = staffOptions;
   const staffCall = (path, options) => api(`/api/admin/teams/${t.id}/staff${path}`, options).then(showStaff)
     .catch(err => setMsg($('#staffMsg'), err.message, 'error'));
   staffCall('');
