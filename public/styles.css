@@ -1329,6 +1329,11 @@ button.armed { background: var(--good); color: #012414; animation: armed 1s infi
 .wish-n { font-family: var(--display); font-weight: 800; font-size: 18px; color: var(--ice); min-width: 22px; text-align: center; }
 .wish-tools { margin-left: auto; display: inline-flex; gap: 4px; }
 .order-edit { max-width: 460px; }
+.order-edit .grip { padding: 4px 8px; font-size: 18px; line-height: 1; background: transparent; color: var(--muted); border-color: transparent; box-shadow: none; cursor: grab; touch-action: none; }
+.order-edit .grip:hover { color: #fff; background: rgba(112, 234, 255, .1); transform: none; box-shadow: none; }
+.order-edit li.dragging { border-color: var(--cyan, #70eaff); background: rgba(112, 234, 255, .12); box-shadow: 0 8px 24px rgba(0, 0, 0, .45); }
+.order-edit li.dragging .grip { cursor: grabbing; }
+.order-edit .order-out { color: #ff9aa8; }
 .needs { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .needs li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; padding: 7px 9px; border-radius: 10px; }
 .needs li.on { background: rgba(0, 207, 255, .1); box-shadow: inset 3px 0 0 var(--cyan); }

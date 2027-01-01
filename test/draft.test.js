@@ -15,7 +15,9 @@ const count = async (db, sql, ...p) => (await db.get(`SELECT COUNT(*)::int AS n 
 
 // Two Premier teams in the draft: A with two open slots, B with one. One G-League team with a full
 // roster of seven (g1..g5 start, g6 and g7 are the bench). Three players with no team: f1..f3.
-async function league({ bOpen = 1 } = {}) {
+// Everyone with no team is in the pool by themselves; most tests start with f1..f3 taken out, and
+// `declare` puts them back (everyoneIn: leave them in).
+async function league({ bOpen = 1, everyoneIn = false } = {}) {
   const db = await connectLocal();
   const [A, B] = await db.all("SELECT id, name FROM teams WHERE league_id = 'premier' ORDER BY name LIMIT 2");
   const [G] = await db.all("SELECT id, name FROM teams WHERE league_id = 'affiliate' ORDER BY name LIMIT 1");
@@ -31,8 +33,9 @@ async function league({ bOpen = 1 } = {}) {
   for (const tag of ['f1', 'f2', 'f3']) await add(tag);
   await db.run(`INSERT INTO team_staff (team_id, discord_id, discord_name, role) VALUES
     (?, 'own-a', 'OwnerA', 'owner'), (?, 'own-b', 'OwnerB', 'owner'), (?, 'own-g', 'OwnerG', 'owner'), (?, 'cap-a', 'CaptainA', 'captain')`, A.id, B.id, G.id, A.id);
-  await draft.createDraft(db, { order: [A.id, B.id], pick_seconds: 120 }, { now: T0 });
+  await draft.createDraft(db, { order: [A.id, B.id], pick_seconds: 120, rounds: 7 }, { now: T0 });
   await draft.control(db, 'open', { now: T0 });
+  if (!everyoneIn) for (const tag of ['f1', 'f2', 'f3']) await draft.setEntry(db, { viewer: BOSS, playerId: id[tag], inPool: false, now: T0 });
   const self = tag => owner(`d-${tag}`);
   const declare = (...tags) => Promise.all(tags.map(tag => draft.setEntry(db, { viewer: self(tag), inPool: true, now: T0 })));
   const pool = async () => (await draft.state(db, { now: T0 })).pool.map(p => p.tag).sort();
@@ -40,7 +43,39 @@ async function league({ bOpen = 1 } = {}) {
   return { db, A, B, G, id, self, declare, pool, slotOf };
 }
 
-test('the pool: declared free agents and unprotected G-League players, nobody else', async () => {
+test('everyone without a team is in the pool, a new draft is 2 rounds of 3 minutes, and captains pick', async () => {
+  const { db, A, B, id, self, pool } = await league({ everyoneIn: true });
+  assert.deepEqual(await pool(), ['f1', 'f2', 'f3', 'g6', 'g7']);
+  assert.equal((await draft.state(db, { viewer: self('f1'), now: T0 })).me.status, 'declared');
+  await draft.setEntry(db, { viewer: self('f1'), inPool: false, now: T0 });
+  assert.deepEqual(await pool(), ['f2', 'f3', 'g6', 'g7']);
+  assert.equal((await draft.state(db, { viewer: self('f1'), now: T0 })).me.status, 'none');
+  await draft.setEntry(db, { viewer: self('f1'), inPool: true, now: T0 });
+  assert.deepEqual(await pool(), ['f1', 'f2', 'f3', 'g6', 'g7']);
+  // A player released from a roster is in the pool at once.
+  await db.run('UPDATE roster_slots SET player_id = NULL WHERE player_id = ?', id.a5);
+  assert.ok((await pool()).includes('a5'));
+
+  const fresh = await connectLocal();
+  const d = await draft.createDraft(fresh, {}, { now: T0 });
+  assert.deepEqual([d.rounds, d.pick_seconds], [2, 180]);
+
+  // The captain sees the team as theirs, keeps its wish list and picks; another team's owner does not.
+  const cap = owner('cap-a');
+  assert.deepEqual((await draft.state(db, { viewer: cap, now: T0 })).me.teams, [A.id]);
+  await draft.setQueue(db, { teamId: A.id, playerIds: [id.f2], viewer: cap });
+  await assert.rejects(draft.setQueue(db, { teamId: B.id, playerIds: [id.f2], viewer: cap }), /owner or captain/);
+  await draft.control(db, 'start', { now: T0 });
+  await assert.rejects(draft.pick(db, { playerId: id.f1, viewer: owner('own-b'), now: T0 }), /Only their owner, their captain/);
+  await draft.pick(db, { playerId: id.f1, viewer: cap, now: T0 });
+  assert.equal((await db.get('SELECT team_id FROM roster_slots WHERE player_id = ?', id.f1)).team_id, A.id);
+  // A captain by Discord roles (no team_staff row) counts too.
+  const byRole = { ...owner('role-cap'), staffTeams: [B.id] };
+  await draft.pick(db, { playerId: id.f3, viewer: byRole, now: T0 });
+  assert.equal((await db.get('SELECT team_id FROM roster_slots WHERE player_id = ?', id.f3)).team_id, B.id);
+});
+
+test('the pool: free agents and unprotected G-League players, nobody else', async () => {
   const { db, G, id, self, declare, pool } = await league();
   assert.deepEqual(await pool(), ['g6', 'g7'], 'the G-League bench is in without doing anything');
   await declare('f1', 'f2');
@@ -107,9 +142,9 @@ test('picking: the same order every round, only the owner on the clock, and rost
   assert.equal(s.draft.clock_ends_at, later(120).toISOString());
   assert.deepEqual(s.needs, { [A.id]: 2, [B.id]: 1 });
 
-  // The wrong owner, a captain, a stranger and a player not in the pool are all refused.
+  // The wrong owner, a stranger and a player not in the pool are all refused.
   await assert.rejects(draft.pick(db, { playerId: id.g7, viewer: owner('own-b'), now: T0 }), /on the clock\. Only their owner/);
-  await assert.rejects(draft.pick(db, { playerId: id.g7, viewer: owner('cap-a'), now: T0 }), /Only their owner/);
+  await assert.rejects(draft.pick(db, { playerId: id.g7, viewer: owner('stranger'), now: T0 }), /Only their owner/);
   await assert.rejects(draft.pick(db, { playerId: id.g1, viewer: owner('own-a'), now: T0 }), /not in the draft pool/);
   await assert.rejects(draft.pick(db, { playerId: id.f3, viewer: owner('own-a'), now: T0 }), /not in the draft pool/);
   await assert.rejects(draft.pick(db, { playerId: id.g7, teamId: B.id, viewer: BOSS, now: T0 }), /not on the clock/);
@@ -337,8 +372,8 @@ test('the bot: announces the draft, every pick, who is on the clock, and the rec
   await tick(client, ctx, later(7201)); // the start time: the tick itself starts the draft
   assert.equal((await draft.currentDraft(db)).status, 'live');
   assert.match(textOf(client.sent[2]), /is live/);
-  assert.match(textOf(client.sent[3]), new RegExp(`<@own-a> \\*\\*${A.name}\\*\\* are on the clock: pick #1 \\(round 1, pick 1\\)`));
-  assert.deepEqual(client.sent[3].payload.allowedMentions, { users: ['own-a'], roles: [] });
+  assert.match(textOf(client.sent[3]), new RegExp(`<@own-a> <@cap-a> \\*\\*${A.name}\\*\\* are on the clock: pick #1 \\(round 1, pick 1\\)`));
+  assert.deepEqual(client.sent[3].payload.allowedMentions, { users: ['own-a', 'cap-a'], roles: [] });
   await tick(client, ctx, later(7202));
   assert.equal(client.sent.length, 4, 'an owner is pinged once per pick');
 

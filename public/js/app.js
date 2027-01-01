@@ -329,9 +329,26 @@ function openRosterManager(teamId, message = '') {
       <button type="button" id="signButton">Sign player</button>`}
       <p class="muted small">Trades and signing a player who is not a free agent go through a commissioner.</p>
     </section>
+    <section aria-label="Captain">
+      <h3 class="team-section-title">Captain</h3>
+      <p class="muted small">Your captain can pick for ${esc(t.name)} in the draft and schedule its games. They have to be on the roster and logged in to the site with Discord.</p>
+      <div class="toolbar"><label>Captain<select id="captainPick" disabled><option value="">Loading…</option></select></label>
+        <button type="button" id="captainSave" disabled>Save captain</button></div>
+      <p class="msg" id="captainMsg" role="status"></p>
+    </section>
     <p class="msg" id="managerMsg" role="status"></p>`;
   if (!dialog.open) dialog.showModal();
   setMsg($('#managerMsg'), message, message ? 'ok' : '');
+  const showCaptain = ({ captain }) => {
+    const onRoster = SLOTS.map(([key]) => roster[key]).filter(r => r?.tag);
+    const linked = id => store.data.players.find(p => p.id === id)?.linked;
+    const pick = $('#captainPick');
+    if (!pick) return;
+    pick.innerHTML = `<option value="">No captain</option>${captain && !onRoster.some(r => r.player_id === captain.player_id) ? `<option value="${captain.player_id ?? ''}" selected>${esc(captain.name)} (not on the roster)</option>` : ''}`
+      + onRoster.map(r => `<option value="${r.player_id}"${captain?.player_id === r.player_id ? ' selected' : ''}>${esc(r.tag)}${linked(r.player_id) ? '' : ' (has not logged in yet)'}</option>`).join('');
+    pick.disabled = $('#captainSave').disabled = false;
+  };
+  api(`/api/teams/${t.id}/captain`).then(showCaptain).catch(err => setMsg($('#captainMsg'), err.message, 'error'));
   const call = async (action, body, done) => {
     try {
       await api(`/api/teams/${t.id}/roster/${action}`, { method: 'POST', body });
@@ -346,6 +363,12 @@ function openRosterManager(teamId, message = '') {
     const tag = release && (store.data.players.find(p => p.id === Number(release.dataset.release))?.tag || 'this player');
     if (release && confirm(`Release ${tag} to free agency? The bot also changes their Discord roles.`)) call('release', { player_id: Number(release.dataset.release) }, `Released ${tag} to free agency.`);
     if (e.target.id === 'signButton') call('sign', { player_id: Number($('#signPlayer').value), slot: $('#signSlot').value }, 'Signed.');
+    if (e.target.id === 'captainSave') {
+      const playerId = Number($('#captainPick').value) || null;
+      api(`/api/teams/${t.id}/captain`, { method: 'PUT', body: { player_id: playerId } })
+        .then(r => { showCaptain(r); setMsg($('#captainMsg'), r.captain ? `${r.captain.name} is the captain now. The bot gives them the Captain role in Discord.` : 'This team has no captain now.', 'ok'); })
+        .catch(err => setMsg($('#captainMsg'), err.message, 'error'));
+    }
   };
   dialog.onchange = e => {
     const move = e.target.closest('[data-move]');

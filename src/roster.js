@@ -431,6 +431,42 @@ export async function setStaff(db, { teamId, member, role, source = 'discord' })
   });
 }
 
+// ---------- the captain an owner chooses on the site ----------
+// One per team. A captain schedules the team's games and picks for it in the draft; only owners
+// (and commissioners) change the roster or the captain.
+
+const captainsOf = (t, teamId) => t.all("SELECT discord_id, discord_name FROM team_staff WHERE team_id = ? AND role = 'captain' ORDER BY lower(discord_name)", teamId);
+const captainView = async (t, teamId) => {
+  const [first] = await captainsOf(t, teamId);
+  const player = first ? await t.get('SELECT id FROM players WHERE discord_id = ?', first.discord_id) : null;
+  return { captain: first ? { discord_id: first.discord_id, name: first.discord_name, player_id: player?.id ?? null } : null };
+};
+
+export async function readCaptain(db, { teamId, actor }) {
+  await mustManage(db, actor, await getTeam(db, teamId));
+  return captainView(db, teamId);
+}
+
+// playerId: someone on the team's roster whose profile is linked to Discord, or null for no captain.
+export async function setCaptain(db, { teamId, playerId, actor }) {
+  const team = await getTeam(db, teamId);
+  await mustManage(db, actor, team);
+  let member = null;
+  if (playerId) {
+    const p = await db.get(`SELECT p.discord_tag, p.discord_id FROM players p JOIN roster_slots rs ON rs.player_id = p.id
+      WHERE p.id = ? AND rs.team_id = ?`, playerId, team.id);
+    if (!p) throw new UserError(`Choose a player on ${team.name}'s roster.`);
+    if (!p.discord_id) throw new UserError(`${p.discord_tag} has not logged in to the site with Discord yet. Ask them to log in and claim their profile, then choose them again.`, 409);
+    if ((await isStaff(db, team.id, p.discord_id))?.role === 'owner') throw new UserError(`${p.discord_tag} is an owner of ${team.name} already, and owners can pick in the draft.`, 409);
+    member = { id: p.discord_id, name: p.discord_tag };
+  }
+  for (const c of await captainsOf(db, team.id)) {
+    if (c.discord_id !== member?.id) await setStaff(db, { teamId: team.id, member: { id: c.discord_id, name: c.discord_name }, role: null, source: 'site' });
+  }
+  if (member) await setStaff(db, { teamId: team.id, member, role: 'captain', source: 'site' });
+  return captainView(db, team.id);
+}
+
 export const teamStaff = (db, teamId) => db.all(`SELECT discord_id, discord_name, role FROM team_staff
   WHERE team_id = ? ORDER BY role DESC, lower(discord_name)`, teamId);
 

@@ -133,3 +133,30 @@ test('/roster in Discord: commissioner role, owner limits, staff roles', async (
   assert.deepEqual(calls.splice(0).slice(-3), ['700-role-a', '700-owner-role', '700-captain-role']);
   assert.match(await run(captain, 'sign', { team: String(a.id), user: user(ann) }), /is not one/);
 });
+
+test('an owner chooses one captain from the roster on the site', async () => {
+  const db = await connectLocal();
+  const [a, b] = await db.all('SELECT id, name FROM teams ORDER BY id LIMIT 2');
+  const add = async (tag, discordId, slot) => {
+    const p = await db.get('INSERT INTO players (discord_tag, discord_id) VALUES (?, ?) RETURNING id', tag, discordId);
+    await db.run('UPDATE roster_slots SET player_id = ? WHERE team_id = ? AND slot = ?', p.id, a.id, slot);
+    return p.id;
+  };
+  const boss = await add('boss', '900', 'PG'), one = await add('one', '901', 'SG'), two = await add('two', '902', 'SF'), ghost = await add('ghost', null, 'PF');
+  await roster.setStaff(db, { teamId: a.id, member: { id: '900', name: 'boss' }, role: 'owner' });
+  const owner = { commissioner: false, discordId: '900', teams: [], ownersOnly: true };
+
+  assert.deepEqual(await roster.readCaptain(db, { teamId: a.id, actor: owner }), { captain: null });
+  assert.deepEqual((await roster.setCaptain(db, { teamId: a.id, playerId: one, actor: owner })).captain, { discord_id: '901', name: 'one', player_id: one });
+  // A second choice replaces the first: one captain per team.
+  await roster.setCaptain(db, { teamId: a.id, playerId: two, actor: owner });
+  assert.deepEqual(await db.all("SELECT discord_id FROM team_staff WHERE team_id = ? AND role = 'captain'", a.id), [{ discord_id: '902' }]);
+
+  await assert.rejects(roster.setCaptain(db, { teamId: a.id, playerId: ghost, actor: owner }), /has not logged in/);
+  await assert.rejects(roster.setCaptain(db, { teamId: a.id, playerId: boss, actor: owner }), /is an owner/);
+  await assert.rejects(roster.setCaptain(db, { teamId: b.id, playerId: one, actor: owner }), /You can only do that/);
+  // The captain cannot choose a captain: owners only.
+  await assert.rejects(roster.setCaptain(db, { teamId: a.id, playerId: one, actor: { ...owner, discordId: '902' } }), /You can only do that/);
+  assert.deepEqual(await roster.setCaptain(db, { teamId: a.id, playerId: null, actor: owner }), { captain: null });
+  assert.equal((await db.get("SELECT COUNT(*)::int AS n FROM team_staff WHERE team_id = ? AND role = 'owner'", a.id)).n, 1);
+});

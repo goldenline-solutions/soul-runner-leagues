@@ -176,6 +176,9 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
     // src/roster.js checks that the caller runs this team and applies the owner limits.
     ['POST', /^\/api\/teams\/(\d+)\/roster\/sign$/, async ctx => roster.siteSign(db, { teamId: id(ctx.params[0]), playerId: id(ctx.body.player_id), slot: ctx.body.slot, actor: await ctx.actor() })],
     ['POST', /^\/api\/teams\/(\d+)\/roster\/release$/, async ctx => roster.siteRelease(db, { teamId: id(ctx.params[0]), playerId: id(ctx.body.player_id), actor: await ctx.actor() })],
+    // A team's captain, chosen by its owner: schedules its games and picks for it in the draft.
+    ['GET', /^\/api\/teams\/(\d+)\/captain$/, async ctx => roster.readCaptain(db, { teamId: id(ctx.params[0]), actor: await ctx.actor() })],
+    ['PUT', /^\/api\/teams\/(\d+)\/captain$/, async ctx => roster.setCaptain(db, { teamId: id(ctx.params[0]), playerId: ctx.body.player_id ? id(ctx.body.player_id) : null, actor: await ctx.actor() })],
     ['POST', /^\/api\/teams\/(\d+)\/roster\/slot$/, async ctx => roster.siteSlot(db, { teamId: id(ctx.params[0]), playerId: id(ctx.body.player_id), slot: ctx.body.slot, actor: await ctx.actor() })],
 
     // Profile claims: the Discord account logged in here says a player record is theirs.
@@ -365,7 +368,8 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
         if (!drafting) throw new UserError('The draft is not turned on for this site.', 404);
         const userId = auth.userId(cookies);
         const user = userId ? await db.get('SELECT discord_id, discord_name FROM users WHERE id = ?', userId) : null;
-        return { commissioner: admin, discordId: user?.discord_id ?? null, name: user?.discord_name || (admin ? 'Commissioner' : ''), teams: user ? (await getAccess()).teams : [] };
+        const access = user ? await getAccess() : null;
+        return { commissioner: admin, discordId: user?.discord_id ?? null, name: user?.discord_name || (admin ? 'Commissioner' : ''), teams: access?.teams ?? [], staffTeams: access?.staffTeams ?? [] };
       },
       // The Discord account logged in on this browser.
       discordUser: async () => {

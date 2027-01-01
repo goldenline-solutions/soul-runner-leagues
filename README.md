@@ -471,7 +471,8 @@ thread and match card appear within 30 seconds; the match cancels 5 minutes late
 ## The draft
 
 A live pre-season draft on the site's **Draft** page: Premier League owners pick, in the same
-order every round, from free agents who declared and from G-League bench players. Code:
+order every round, from every player who is not on a roster and from G-League bench players.
+A team's owners and its captain pick for it. Code:
 `src/draft.js` (rules), `bot/draft.js` (Discord posts), `public/js/draft.js` (the page and the
 Commissioner's Desk section), `migrations/0024_draft.sql`.
 
@@ -483,11 +484,12 @@ in the server (or set `DRAFT_CHANNEL_ID`). To look at it with sample data and no
 
 **Running one (commissioner)**
 
-1. Commissioner's Desk → **Draft**: name, start time, seconds per pick (default 120), rounds, and
-   the draft order. Save, then **Announce** on the Draft page: the page appears for everyone with
+1. Commissioner's Desk → **Draft**: name, start time, seconds per pick (default 180), rounds
+   (default 2), and the draft order: drag a team by its handle, or press Remove to keep a team
+   out of the draft (order changes save by themselves). Save, then **Announce** on the Draft page: the page appears for everyone with
    a countdown, and the bot posts the announcement.
-2. Until the deadline (the start time unless you set an earlier one): free agents declare on the
-   Draft page; each G-League owner chooses up to 5 protected players (the five starting slots if
+2. Until the deadline (the start time unless you set an earlier one): every player with no team is in the pool, and
+   can take their own name out on the Draft page; each G-League owner chooses up to 5 protected players (the five starting slots if
    they choose nothing; a commissioner can fill it in); unprotected G-League players are in the
    pool unless they opt out.
 3. The draft goes live by itself at the start time. The commissioner bar has Pause / Resume,
@@ -495,7 +497,8 @@ in the server (or set `DRAFT_CHANNEL_ID`). To look at it with sample data and no
 
 **Rules the code applies**
 
-- Only owners pick (`/roster staff` owners, or the Owner role with the team's role). Premier teams
+- Owners and captains pick (`/roster staff`, the Owner or Captain role with the team's role, or the
+  captain an owner chooses under Manage Roster on the team page). Premier teams
   keep their rosters and draft into open spots; a full roster is skipped; an owner can pass, which
   ends that team's draft. The draft ends when every roster is full, the pool is empty, the rounds
   run out, or a whole round goes by without a pick.

@@ -53,10 +53,10 @@ export async function channelId(ctx) {
 
 export function openPayload(d, { url = '' } = {}) {
   const lines = [d.starts_at ? `Starts <t:${unix(d.starts_at)}:F> (<t:${unix(d.starts_at)}:R>).` : 'The date will be announced soon.',
-    '', '**Players with no team:** declare for the draft on the Draft page.',
+    '', '**Players with no team:** you are in the draft pool already. Take your name out on the Draft page if you do not want to be picked.',
     '**G-League owners:** choose your five protected players. Everyone else on your roster can be drafted, unless they opt out.',
-    '**Premier owners:** build your wish list. If your clock runs out, your top name still available is picked for you.'];
-  if (d.declare_by) lines.push('', `Declaring, opting out and protecting close <t:${unix(d.declare_by)}:F>.`);
+    '**Premier owners and captains:** build your wish list. If your clock runs out, your top name still available is picked for you.'];
+  if (d.declare_by) lines.push('', `Opting out and protecting close <t:${unix(d.declare_by)}:F>.`);
   return {
     embeds: [{ title: `📣 ${d.name}`.slice(0, 256), description: lines.join('\n'), color: 0x00cfff, ...(url ? { url } : {}) }],
     allowedMentions: { parse: [] },

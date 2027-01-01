@@ -282,7 +282,7 @@ function hero() {
       <p class="draft-when">${late ? (pool.length ? 'Starting any moment…' : 'Waiting for players in the pool. The draft starts as soon as there is someone to pick.') : esc(dateTime(d.starts_at))}</p>`
     : '<p class="draft-when">Date to be announced</p>'}
     <p class="draft-facts"><span><b>${d.order.length}</b> teams</span><span><b>${pool.length}</b> in the pool</span><span><b>${d.pick_seconds >= 60 ? `${Math.round(d.pick_seconds / 6) / 10} min` : `${d.pick_seconds} sec`}</b> per pick</span>
-      ${d.declare_by ? `<span>Declare by <b>${esc(new Date(d.declare_by).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</b></span>` : ''}</p>
+      ${d.declare_by ? `<span>Opt out by <b>${esc(new Date(d.declare_by).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</b></span>` : ''}</p>
   </section>`;
 }
 
@@ -326,11 +326,11 @@ function myCard() {
   const btn = (inPool, label, cls = '') => (open ? `<button type="button" class="${cls} btn-small" data-entry="${inPool ? 1 : 0}">${label}</button>` : '<span class="muted small">The deadline has passed. Ask a commissioner to change it.</span>');
   let body = '';
   if (!me.logged_in) {
-    body = boot.discord_login ? '<strong>Want to be drafted?</strong> <a class="promo-link btn-small" href="/api/auth/discord">Log in with Discord</a> <span class="muted small">then declare for the draft here.</span>' : '';
+    body = boot.discord_login ? '<strong>Every player without a team is in the draft pool.</strong> <a class="promo-link btn-small" href="/api/auth/discord">Log in with Discord</a> <span class="muted small">to see where you stand, or to take your name out.</span>' : '';
   } else if (!me.player_id) {
-    body = `<strong>Want to be drafted?</strong> <a href="${boot.suggest_id ? `#player/${boot.suggest_id}` : '#claim'}">Claim your player profile</a> first, then declare here.`;
-  } else if (me.status === 'none') body = `<strong>You have no team.</strong> Put your name in the pool so owners can draft you. ${btn(true, 'Declare for the draft')}`;
-  else if (me.status === 'declared') body = `<strong>You are in the draft pool.</strong> Owners can pick you. ${btn(false, 'Withdraw', 'btn-ghost')}`;
+    body = `<strong>Every player without a team is in the draft pool.</strong> <a href="${boot.suggest_id ? `#player/${boot.suggest_id}` : '#claim'}">Claim your player profile</a> to see where you stand.`;
+  } else if (me.status === 'none') body = `<strong>You took your name out of the draft.</strong> Owners cannot pick you. ${btn(true, 'Put me back in')}`;
+  else if (me.status === 'declared') body = `<strong>You are in the draft pool.</strong> Owners can pick you. ${btn(false, 'Take my name out', 'btn-ghost')}`;
   else if (me.status === 'bench') body = `<strong>You are in the draft pool.</strong> ${esc(teamName(me.feeder_team_id))} did not protect you, so a Premier team can draft you. ${btn(false, 'Opt out', 'btn-ghost')}`;
   else if (me.status === 'optout') body = `<strong>You opted out of the draft.</strong> You stay with ${esc(teamName(me.feeder_team_id))}. ${btn(true, 'Opt back in', 'btn-ghost')}`;
   else if (me.status === 'protected') body = `<strong>You are protected by ${esc(teamName(me.feeder_team_id))}.</strong> You cannot be drafted.`;
@@ -391,7 +391,7 @@ function drawPool() {
   else if (S.sort !== 'rank') list.sort((a, b) => b.stats[S.sort] - a.stats[S.sort] || a.rank - b.rank);
   const picking = canPick(), qTeam = activeQueueTeam(), queue = qTeam ? S.data.me.queues[qTeam] : [];
   if (!pool.length) {
-    box.innerHTML = `<p class="muted pool-empty">${d.status === 'complete' ? 'Nobody is left in the pool.' : 'Nobody is in the pool yet. Players with no team declare here; unprotected G-League players are added automatically.'}</p>`;
+    box.innerHTML = `<p class="muted pool-empty">${d.status === 'complete' ? 'Nobody is left in the pool.' : 'Nobody is in the pool yet. Every player without a team is added automatically.'}</p>`;
     return;
   }
   box.innerHTML = `<div class="table-wrap"><table class="data-table pool-table">
@@ -418,7 +418,7 @@ function wishList() {
   const ids = me.queues[teamId], byId = new Map(pool.map(p => [p.player_id, p]));
   const teams = queueTeams();
   return `<section class="side-card" aria-labelledby="wishHeading"><h3 id="wishHeading">My wish list</h3>
-    ${teams.length > 1 ? `<label class="pool-sort">Team <select id="dpQueueTeam">${teams.map(id => `<option value="${id}"${id === teamId ? ' selected' : ''}>${esc(teamName(id))}</option>`).join('')}</select></label>` : `<p class="muted small">${esc(teamName(teamId))} · only you see this</p>`}
+    ${teams.length > 1 ? `<label class="pool-sort">Team <select id="dpQueueTeam">${teams.map(id => `<option value="${id}"${id === teamId ? ' selected' : ''}>${esc(teamName(id))}</option>`).join('')}</select></label>` : `<p class="muted small">${esc(teamName(teamId))} · only the owner and captain see this</p>`}
     ${ids.length ? `<ol class="wish">${ids.map((id, i) => `<li><span class="wish-n">${i + 1}</span><button type="button" class="link-btn" data-player="${id}">${esc(byId.get(id)?.tag ?? '')}</button>
       <span class="wish-tools"><button type="button" class="mini" data-wish-up="${id}" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button type="button" class="mini" data-wish-down="${id}" ${i < ids.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button><button type="button" class="mini" data-star="${id}" aria-label="Remove">✕</button></span></li>`).join('')}</ol>`
     : '<p class="muted">Empty. Press ★ next to a player to add them.</p>'}
@@ -622,6 +622,9 @@ document.addEventListener('submit', async e => {
 // ---------- the Commissioner's Desk section ----------
 // Setting a draft up: its name, time, deadline, clock and order, and adding players to the pool.
 
+const GRIP = '<button type="button" class="grip" data-grip aria-label="Drag to move" title="Drag to move">⠿</button>';
+const ORDER_TOOLS = '<span class="wish-tools"><button type="button" class="mini" data-order="up" aria-label="Move up">↑</button><button type="button" class="mini" data-order="down" aria-label="Move down">↓</button><button type="button" class="mini order-out" data-order="out" title="This team will not pick in the draft">Remove</button></span>';
+
 export async function draftDesk(box) {
   if (!box) return;
   const draw = async (note = '', kind = 'ok') => {
@@ -641,18 +644,19 @@ export async function draftDesk(box) {
       ${d.status === 'complete' ? '<p><button type="button" data-desk-draft="create">Set up a new draft</button></p>' : `<form id="draftForm" class="stack">
         <label>Name<input name="name" maxlength="80" value="${esc(d.name)}"></label>
         <label>Draft starts (your time zone). It goes live by itself at this time.<input name="starts_at" type="datetime-local" value="${toLocalInput(d.starts_at)}"></label>
-        <label>Deadline to declare, opt out and protect players (blank: until the draft starts)<input name="declare_by" type="datetime-local" value="${toLocalInput(d.declare_by)}"></label>
+        <label>Deadline for players to take their name out (blank: until the draft starts)<input name="declare_by" type="datetime-local" value="${toLocalInput(d.declare_by)}"></label>
         <label>Seconds per pick<input name="pick_seconds" type="number" min="15" max="3600" value="${d.pick_seconds}"></label>
         <label>Rounds (a team stops when its roster is full)<input name="rounds" type="number" min="1" max="7" value="${d.rounds}" ${editable ? '' : 'disabled'}></label>
-        <div><strong>Draft order</strong> <span class="muted small">The same order every round.</span>
-          <ol class="order-edit" id="orderEdit">${d.order.map((id, i) => `<li data-id="${id}"><span class="wish-n">${i + 1}</span><span>${esc(teamName(id))}</span>
-            ${editable ? `<span class="wish-tools"><button type="button" class="mini" data-order="up" ${i ? '' : 'disabled'} aria-label="Move up">↑</button><button type="button" class="mini" data-order="down" ${i < d.order.length - 1 ? '' : 'disabled'} aria-label="Move down">↓</button><button type="button" class="mini" data-order="out" aria-label="Take out of the draft">✕</button></span>` : ''}</li>`).join('')}</ol>
+        <div><strong>Draft order</strong> <span class="muted small">The same order every round.${editable ? ' Drag a team by its handle to move it. Changes save by themselves.' : ''}</span>
+          <ol class="order-edit" id="orderEdit">${d.order.map((id, i) => `<li data-id="${id}">${editable ? GRIP : ''}<span class="wish-n">${i + 1}</span><span>${esc(teamName(id))}</span>
+            ${editable ? ORDER_TOOLS : ''}</li>`).join('')}</ol>
+          <p class="msg" id="orderMsg" role="status"></p>
           ${editable ? `<div class="toolbar"><button type="button" class="btn-ghost btn-small" data-order="shuffle">Shuffle the order</button>
-            ${out.length ? `<label>Add a team <select id="orderAdd"><option value="">Choose</option>${out.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></label>` : ''}</div>` : '<p class="muted small">The order is locked once the draft has started.</p>'}
+            ${out.length ? `<label>Add a team back <select id="orderAdd"><option value="">Choose</option>${out.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join('')}</select></label>` : ''}</div>` : '<p class="muted small">The order is locked once the draft has started.</p>'}
         </div>
         <button>Save draft settings</button>
       </form>`}
-      <div class="toolbar draft-desk-pool"><label>Add a player with no team to the pool <select id="poolAdd"><option value="">Choose a player</option>${teamless.map(p => `<option value="${p.id}">${esc(p.tag)}</option>`).join('')}</select></label>
+      <div class="toolbar draft-desk-pool"><label>Put a player who was taken out back in the pool <select id="poolAdd"><option value="">Choose a player</option>${teamless.map(p => `<option value="${p.id}">${esc(p.tag)}</option>`).join('')}</select></label>
         <button type="button" class="btn-ghost btn-small" data-desk-draft="pool">Add to the pool</button></div>
       <p><button type="button" class="btn-danger btn-small" data-desk-draft="delete">Delete this draft</button> <span class="muted small">Rosters stay as they are.</span></p>
       <p class="msg ${kind}" role="status">${esc(note)}</p>`;
@@ -662,13 +666,60 @@ export async function draftDesk(box) {
     const list = $('#orderEdit', box);
     const names = new Map($$('li', list).map(li => [Number(li.dataset.id), li]));
     list.replaceChildren(...ids.map((id, i) => {
-      const li = names.get(id) ?? Object.assign(document.createElement('li'), { innerHTML: `<span class="wish-n"></span><span>${esc(teamName(id))}</span><span class="wish-tools"><button type="button" class="mini" data-order="up" aria-label="Move up">↑</button><button type="button" class="mini" data-order="down" aria-label="Move down">↓</button><button type="button" class="mini" data-order="out" aria-label="Take out of the draft">✕</button></span>` });
+      const li = names.get(id) ?? Object.assign(document.createElement('li'), { innerHTML: `${GRIP}<span class="wish-n"></span><span>${esc(teamName(id))}</span>${ORDER_TOOLS}` });
       li.dataset.id = id;
       $('.wish-n', li).textContent = i + 1;
       $('[data-order="up"]', li).disabled = i === 0;
       $('[data-order="down"]', li).disabled = i === ids.length - 1;
       return li;
     }));
+  };
+  // Saves the order as it is on screen. The rest of the form is saved with its own button.
+  let saving = Promise.resolve();
+  const saveOrder = removed => {
+    const ids = order(), msg = $('#orderMsg', box);
+    if (!ids.length) return setMsg(msg, 'Keep at least one team in the draft. Nothing was saved.', 'error');
+    saving = saving.then(() => api('/api/admin/draft', { method: 'PUT', body: { order: ids } }))
+      .then(() => setMsg(msg, removed ? `${removed} will not pick in this draft. Saved.` : `Order saved: ${ids.length} teams.`, 'ok'))
+      .catch(err => draw().then(() => setMsg($('#orderMsg', box), `${err.message} The order on screen is the saved one again.`, 'error')).catch(() => {}));
+    return saving;
+  };
+  const addOption = id => {
+    let select = $('#orderAdd', box);
+    if (!select) {
+      $('.toolbar', $('#draftForm', box)).insertAdjacentHTML('beforeend', '<label>Add a team back <select id="orderAdd"><option value="">Choose</option></select></label>');
+      select = $('#orderAdd', box);
+    }
+    select.add(new Option(teamName(id), id));
+  };
+  // Drag and drop, with the mouse or a finger: the row follows the pointer up and down the list.
+  box.onpointerdown = e => {
+    const grip = e.target.closest('[data-grip]'), li = grip?.closest('li'), list = li?.parentElement;
+    if (!grip || e.button > 0) return;
+    e.preventDefault();
+    const before = order().join();
+    li.classList.add('dragging');
+    // Listening on the page, not the handle: moving the row in the list would drop a pointer capture.
+    const move = m => {
+      for (const other of $$('li', list)) {
+        if (other === li) continue;
+        const r = other.getBoundingClientRect();
+        if (m.clientY < r.top || m.clientY > r.bottom) continue;
+        if (m.clientY < r.top + r.height / 2) other.before(li); else other.after(li);
+        break;
+      }
+    };
+    const done = () => {
+      document.removeEventListener('pointermove', move);
+      document.removeEventListener('pointerup', done);
+      document.removeEventListener('pointercancel', done);
+      li.classList.remove('dragging');
+      redraw(order());
+      if (order().join() !== before) saveOrder();
+    };
+    document.addEventListener('pointermove', move);
+    document.addEventListener('pointerup', done);
+    document.addEventListener('pointercancel', done);
   };
   const fail = err => draw(err.message, 'error').catch(() => {});
   box.onclick = async e => {
@@ -678,9 +729,16 @@ export async function draftDesk(box) {
       if (t.dataset.order) {
         const ids = order(), i = ids.indexOf(Number(t.closest('li')?.dataset.id));
         if (t.dataset.order === 'shuffle') for (let k = ids.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [ids[k], ids[j]] = [ids[j], ids[k]]; }
-        else if (t.dataset.order === 'out') ids.splice(i, 1);
-        else { const j = t.dataset.order === 'up' ? i - 1 : i + 1; [ids[i], ids[j]] = [ids[j], ids[i]]; }
+        else if (t.dataset.order === 'out') {
+          if (ids.length === 1) return setMsg($('#orderMsg', box), 'Keep at least one team in the draft.', 'error');
+          const [gone] = ids.splice(i, 1);
+          redraw(ids);
+          addOption(gone);
+          await saveOrder(teamName(gone));
+          return;
+        } else { const j = t.dataset.order === 'up' ? i - 1 : i + 1; [ids[i], ids[j]] = [ids[j], ids[i]]; }
         redraw(ids);
+        await saveOrder();
         return;
       }
       const what = t.dataset.deskDraft;
@@ -703,6 +761,7 @@ export async function draftDesk(box) {
     if (e.target.id !== 'orderAdd' || !e.target.value) return;
     redraw([...order(), Number(e.target.value)]);
     e.target.selectedOptions[0].remove();
+    saveOrder();
   };
   box.onsubmit = async e => {
     e.preventDefault();
@@ -711,6 +770,7 @@ export async function draftDesk(box) {
     if (f.has('rounds')) body.rounds = Number(f.get('rounds'));
     if ($('[data-order="shuffle"]', box)) body.order = order();
     try {
+      await saving;
       await api('/api/admin/draft', { method: 'PUT', body });
       await draw('Draft settings saved.');
     } catch (err) { fail(err); }

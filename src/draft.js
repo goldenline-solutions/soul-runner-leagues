@@ -2,7 +2,7 @@
 // slots, in an order the commissioner sets; the same order is used every round.
 //
 // The pool is:
-//   - players with no team who declared for the draft, and
+//   - every player who is not on a roster (they can take their own name out), and
 //   - G-League players their team did not protect. Each G-League team protects five players (its
 //     five starting slots until the owner chooses); the rest are in the pool unless they opt out.
 // Nobody on a Premier roster is in the pool. A drafted G-League player leaves their G-League team.
@@ -15,7 +15,10 @@
 // Nothing here keeps a timer running: advance() does whatever is due, and is called on every read
 // of the draft (the page polls) and by the bot's tick. So it works on serverless hosting too.
 //
-// Callers pass `viewer`: { commissioner, discordId, name, teams: [team ids owned through Discord roles] }.
+// A team's owners and its captains pick for it and keep its wish list.
+//
+// Callers pass `viewer`: { commissioner, discordId, name, teams: [team ids owned through Discord roles],
+// staffTeams: [team ids owned or captained through Discord roles] }.
 // Nothing here talks to Discord (bot/draft.js does).
 import { ROSTER_SLOTS } from './seed.js';
 import { UserError } from './league.js';
@@ -25,6 +28,8 @@ export const PROTECT_MAX = 5;
 export const STARTERS = ['PG', 'SG', 'SF', 'PF', 'C'];
 export const DRAFT_LEAGUE = 'premier';
 export const FEEDER_LEAGUE = 'affiliate';
+export const DEFAULT_ROUNDS = 2;
+export const DEFAULT_PICK_SECONDS = 180;
 const ADD_TIME_MS = 30_000;
 const QUEUE_MAX = 60;
 const LOCK = 'SELECT pg_advisory_xact_lock(727279)';
@@ -89,9 +94,11 @@ async function poolIndex(t, d, r = null) {
     if (r.premier.has(playerId) || taken.has(playerId) || prot.ids.has(playerId) || entries.get(playerId) === 'optout') continue;
     pool.set(playerId, { player_id: playerId, source: 'gleague', from_team_id: spot.team_id, from_slot: spot.slot });
   }
-  for (const [playerId, kind] of entries) {
-    if (kind !== 'declared' || r.premier.has(playerId) || r.feeder.has(playerId) || taken.has(playerId)) continue;
-    pool.set(playerId, { player_id: playerId, source: 'declared', from_team_id: null, from_slot: null });
+  // Everyone with no team at all is in, unless they took their name out.
+  const rostered = new Set(r.rows.map(x => x.player_id).filter(Boolean));
+  for (const { id } of await t.all('SELECT id FROM players')) {
+    if (rostered.has(id) || taken.has(id) || entries.get(id) === 'optout') continue;
+    pool.set(id, { player_id: id, source: 'free', from_team_id: null, from_slot: null });
   }
   return { pool, prot, entries, taken, r };
 }
@@ -169,11 +176,20 @@ async function ownsTeam(t, viewer, teamId) {
   return Boolean(await t.get("SELECT 1 AS x FROM team_staff WHERE team_id = ? AND discord_id = ? AND role = 'owner'", teamId, String(viewer.discordId)));
 }
 
+// Owners and captains both pick for their team and keep its wish list.
+async function runsTeam(t, viewer, teamId) {
+  if (viewer?.commissioner) return true;
+  if (!viewer?.discordId) return false;
+  if (viewer.teams?.includes(teamId) || viewer.staffTeams?.includes(teamId)) return true;
+  return Boolean(await t.get('SELECT 1 AS x FROM team_staff WHERE team_id = ? AND discord_id = ?', teamId, String(viewer.discordId)));
+}
+
 // The teams this person owns (team_staff, or the Owner role with the team's role), as ids.
-async function ownedTeams(t, viewer) {
+// captains: the teams they captain count too.
+async function ownedTeams(t, viewer, { captains = false } = {}) {
   if (!viewer?.discordId) return [];
-  const staff = (await t.all("SELECT team_id FROM team_staff WHERE discord_id = ? AND role = 'owner'", String(viewer.discordId))).map(x => x.team_id);
-  return [...new Set([...staff, ...(viewer.teams ?? [])])];
+  const staff = (await t.all(`SELECT team_id FROM team_staff WHERE discord_id = ?${captains ? '' : " AND role = 'owner'"}`, String(viewer.discordId))).map(x => x.team_id);
+  return [...new Set([...staff, ...(viewer.teams ?? []), ...(captains ? viewer.staffTeams ?? [] : [])])];
 }
 
 // Runs fn(t, draft) under the draft lock and bumps the draft's revision.
@@ -230,7 +246,7 @@ export async function createDraft(db, body = {}, { now = new Date() } = {}) {
     const d = await currentDraft(t);
     if (d && d.status !== 'complete') throw new UserError('There is already a draft. Delete it first, or finish it.', 409);
     const order = (await t.all('SELECT id FROM teams WHERE league_id = ? ORDER BY name', DRAFT_LEAGUE)).map(x => x.id);
-    await t.run('INSERT INTO drafts (pick_order) VALUES (?)', JSON.stringify(order));
+    await t.run('INSERT INTO drafts (pick_order, rounds, pick_seconds) VALUES (?, ?, ?)', JSON.stringify(order), DEFAULT_ROUNDS, DEFAULT_PICK_SECONDS);
     await declareSignups(t, await currentDraft(t), d);
     return Object.keys(body).length ? applySettings(t, await currentDraft(t), body, now) : currentDraft(t);
   });
@@ -449,9 +465,9 @@ async function liveTurn(t, d, viewer, teamId) {
   if (d.status !== 'live') throw new UserError(d.status === 'paused' ? 'The draft is paused.' : 'The draft is not live.', 409);
   const turn = turnOf(d, d.current_pick);
   if (teamId && Number(teamId) !== turn.team_id) throw new UserError('That team is not on the clock any more.', 409);
-  if (!(await ownsTeam(t, viewer, turn.team_id))) {
+  if (!(await runsTeam(t, viewer, turn.team_id))) {
     const team = await t.get('SELECT name FROM teams WHERE id = ?', turn.team_id);
-    throw new UserError(`${team.name} are on the clock. Only their owner or a commissioner can pick for them.`, 403);
+    throw new UserError(`${team.name} are on the clock. Only their owner, their captain or a commissioner can pick for them.`, 403);
   }
   return turn;
 }
@@ -473,8 +489,8 @@ export const pass = (db, { teamId = null, viewer, now = new Date() }) => mutate(
 // ---------- the pool: declaring, opting out, protecting ----------
 
 // Puts a player in the pool or takes them out. Players do it for themselves (a claimed profile),
-// commissioners for anyone. A player with no team declares; an unprotected G-League player is in
-// already and opts out.
+// commissioners for anyone. A player with no team and an unprotected G-League player are in
+// already, and opt out.
 export const setEntry = (db, { viewer, playerId = null, inPool, now = new Date() }) => mutate(db, async (t, d) => {
   if (d.status === 'complete') throw new UserError('That draft is over.', 409);
   const own = viewer?.discordId ? await t.get('SELECT id FROM players WHERE discord_id = ?', String(viewer.discordId)) : null;
@@ -494,10 +510,11 @@ export const setEntry = (db, { viewer, playerId = null, inPool, now = new Date()
       await t.run(`INSERT INTO draft_entries (draft_id, player_id, kind) VALUES (?, ?, 'optout')
         ON CONFLICT (draft_id, player_id) DO UPDATE SET kind = 'optout'`, d.id, id);
     }
-  } else if (inPool) {
-    await t.run(`INSERT INTO draft_entries (draft_id, player_id, kind) VALUES (?, ?, 'declared')
-      ON CONFLICT (draft_id, player_id) DO UPDATE SET kind = 'declared'`, d.id, id);
-  } else await t.run('DELETE FROM draft_entries WHERE draft_id = ? AND player_id = ?', d.id, id);
+  } else if (inPool) await t.run('DELETE FROM draft_entries WHERE draft_id = ? AND player_id = ?', d.id, id);
+  else {
+    await t.run(`INSERT INTO draft_entries (draft_id, player_id, kind) VALUES (?, ?, 'optout')
+      ON CONFLICT (draft_id, player_id) DO UPDATE SET kind = 'optout'`, d.id, id);
+  }
   return { ok: true, in_pool: Boolean(inPool) };
 });
 
@@ -522,12 +539,12 @@ export const setProtected = (db, { teamId, playerIds, viewer, now = new Date() }
   return { ok: true, protected: ids };
 });
 
-// A Premier team's wish list, best first. Private to the team's owners.
+// A Premier team's wish list, best first. Private to the team's owners and captains.
 export const setQueue = (db, { teamId, playerIds, viewer }) => mutate(db, async (t, d) => {
   if (d.status === 'complete') throw new UserError('That draft is over.', 409);
   const team = await t.get('SELECT id, name, league_id FROM teams WHERE id = ?', teamId);
   if (!team || team.league_id !== DRAFT_LEAGUE) throw new UserError('Team not found.', 404);
-  if (!(await ownsTeam(t, viewer, team.id))) throw new UserError(`Only ${team.name}'s owner can change their wish list.`, 403);
+  if (!(await runsTeam(t, viewer, team.id))) throw new UserError(`Only ${team.name}'s owner or captain can change their wish list.`, 403);
   const { pool } = await poolIndex(t, d);
   const ids = [...new Set((Array.isArray(playerIds) ? playerIds : []).map(Number))].filter(id => pool.has(id)).slice(0, QUEUE_MAX);
   await t.run('DELETE FROM draft_queue WHERE draft_id = ? AND team_id = ?', d.id, team.id);
@@ -598,10 +615,11 @@ export async function state(db, { viewer = ANON, now = new Date(), since = null 
     : taken.has(mine.id) ? 'drafted'
       : r.premier.has(mine.id) ? 'premier'
         : spot ? (prot.ids.has(mine.id) ? 'protected' : entries.get(mine.id) === 'optout' ? 'optout' : 'bench')
-          : entries.get(mine.id) === 'declared' ? 'declared' : 'none';
-  const draftTeams = viewer.commissioner ? order : owned.filter(id => order.includes(id));
+          : entries.get(mine.id) === 'optout' ? 'none' : 'declared';
+  const runs = (await ownedTeams(db, viewer, { captains: true })).filter(id => order.includes(id));
+  const draftTeams = viewer.commissioner ? order : runs;
   const queues = {};
-  for (const id of owned.filter(x => order.includes(x))) {
+  for (const id of runs) {
     queues[id] = (await db.all('SELECT player_id FROM draft_queue WHERE draft_id = ? AND team_id = ? ORDER BY rank', d.id, id)).map(q => q.player_id).filter(pid => index.pool.has(pid));
   }
 
@@ -611,7 +629,7 @@ export async function state(db, { viewer = ANON, now = new Date(), since = null 
     me: {
       commissioner: Boolean(viewer.commissioner), logged_in: Boolean(viewer.discordId), player_id: mine?.id ?? null, status,
       feeder_team_id: spot?.team_id ?? null,
-      teams: draftTeams,                                              // Premier teams this person may pick for
+      teams: draftTeams,                                              // Premier teams this person may pick for (owner or captain)
       feeder_teams: viewer.commissioner ? feederTeams.map(x => x.id) : owned.filter(id => feederTeams.some(x => x.id === id)),
       queues,
     },
@@ -624,7 +642,8 @@ export const picksToAnnounce = (db, draftId) => db.all(`SELECT k.*, p.discord_ta
   FROM draft_picks k JOIN teams tm ON tm.id = k.team_id LEFT JOIN players p ON p.id = k.player_id LEFT JOIN teams f ON f.id = k.from_team_id
   WHERE k.draft_id = ? AND NOT k.announced ORDER BY k.overall LIMIT 10`, draftId);
 export const markPickAnnounced = (db, draftId, overall) => db.run('UPDATE draft_picks SET announced = true WHERE draft_id = ? AND overall = ?', draftId, overall);
-export const ownerIds = async (db, teamId) => (await db.all("SELECT discord_id FROM team_staff WHERE team_id = ? AND role = 'owner' ORDER BY discord_id", teamId)).map(x => x.discord_id);
+// Who to tell that their team is on the clock: its owners, then its captains.
+export const ownerIds = async (db, teamId) => (await db.all('SELECT discord_id FROM team_staff WHERE team_id = ? ORDER BY role DESC, discord_id', teamId)).map(x => x.discord_id);
 export const statsFor = async (db, playerId) => (await statLines(db)).get(playerId) ?? NO_STATS;
 
 // Every team's picks, for the recap when the draft ends.
