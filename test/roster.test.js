@@ -29,8 +29,8 @@ test('a player signs with one team per league, never two in the same league', as
 
   // A taken slot and a full roster are refused.
   await assert.rejects(roster.sign(db, { teamId: a.id, member: bob, slot: 'PG' }), /PG slot is taken/);
-  for (let n = 0; n < 6; n++) await roster.sign(db, { teamId: a.id, member: { id: `30${n}`, name: `filler${n}` } });
-  await assert.rejects(roster.sign(db, { teamId: a.id, member: bob }), /roster is full \(7 players\)/);
+  for (let n = 0; n < 8; n++) await roster.sign(db, { teamId: a.id, member: { id: `30${n}`, name: `filler${n}` } });
+  await assert.rejects(roster.sign(db, { teamId: a.id, member: bob }), /roster is full \(9 players\)/);
 
   const moves = await db.all('SELECT action, to_team_id, by_discord_id FROM roster_moves ORDER BY id LIMIT 1');
   assert.deepEqual(moves, [{ action: 'sign', to_team_id: a.id, by_discord_id: '999' }]);

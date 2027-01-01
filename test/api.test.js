@@ -15,7 +15,7 @@ const line = (side, tag, pts, extra = {}) => ({ side, tag, pts, fgm: 0, fga: 0, 
 test('seed builds both leagues and the playoff bracket', async () => {
   const db = await fresh();
   assert.equal(await count(db, 'teams'), 18);
-  assert.equal(await count(db, 'roster_slots'), 18 * 7);
+  assert.equal(await count(db, 'roster_slots'), 18 * 9);
   assert.equal(await count(db, "series WHERE stage = 'regular' AND league_id = 'premier'"), 132);
   assert.equal(await count(db, "series WHERE stage = 'regular' AND league_id = 'affiliate'"), 60);
   assert.equal(await count(db, "series WHERE stage <> 'regular'"), 7);
@@ -99,7 +99,7 @@ test('free agent and owner registrations keep position(s)', async () => {
   const [reg] = await api.listRegistrations(db);
   assert.deepEqual(reg.data.roster.slice(0, 3), [
     { slot: 1, discordTag: 'One', positions: 'PG' }, { slot: 2, discordTag: 'Two', positions: 'SF, PF' }, { slot: 3, discordTag: '', positions: '' }]);
-  assert.equal(reg.data.roster.length, 7);
+  assert.equal(reg.data.roster.length, 9);
 });
 
 test('team update sets roster slots and rejects bad stream links', async () => {
@@ -139,7 +139,7 @@ test('db/setup.sql is current and builds the same database on its own', async ()
   const n = async t => (await lite.query(`SELECT COUNT(*)::int AS n FROM ${t}`)).rows[0].n;
   assert.equal(await n('teams'), 18);
   assert.equal(await n('series'), 199);
-  assert.equal(await n('_migrations'), 30);
+  assert.equal(await n('_migrations'), 31);
   await lite.close();
 });
 
@@ -158,7 +158,7 @@ test('box score tags match a Steam tag when no Discord tag fits', async () => {
 test('saving a game puts unrostered players into empty slots of the team they played for', async () => {
   const db = await fresh();
   const s = await firstSeries(db);
-  await api.updateTeam(db, s.home_team_id, { roster: { PG: 'Ace', SG: 'B2', SF: 'B3', PF: 'B4', C: 'B5', '6TH': 'B6' } });
+  await api.updateTeam(db, s.home_team_id, { roster: { PG: 'Ace', SG: 'B2', SF: 'B3', PF: 'B4', C: 'B5', '6TH': 'B6', '7TH': 'B7', '8TH': 'B8' } });
   await api.updateTeam(db, s.away_team_id, { roster: { PG: 'Away1' } });
   const { roster } = await api.recordGame(db, {
     series_id: s.id, game_number: 1, home_score: 30, away_score: 20,
@@ -167,7 +167,7 @@ test('saving a game puts unrostered players into empty slots of the team they pl
   assert.deepEqual(roster.added.map(p => p.tag), ['Newbie', 'Visitor']);
   assert.deepEqual(roster.full.map(p => p.tag), ['Extra'], 'home roster had one empty slot');
   const slot = async (team, tag) => (await db.get('SELECT rs.slot FROM roster_slots rs JOIN players p ON p.id = rs.player_id WHERE rs.team_id = ? AND p.discord_tag = ?', team, tag))?.slot;
-  assert.equal(await slot(s.home_team_id, 'Newbie'), '7TH');
+  assert.equal(await slot(s.home_team_id, 'Newbie'), '9TH');
   assert.equal(await slot(s.away_team_id, 'Visitor'), 'SG');
   assert.equal(await slot(s.away_team_id, 'Away1'), 'PG', 'existing slots untouched');
 });

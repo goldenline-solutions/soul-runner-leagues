@@ -76,7 +76,7 @@ export async function playerIdForTag(db, tag, { steam = false } = {}) {
   return (await db.get('SELECT id FROM players WHERE lower(discord_tag) = lower(?)', tag)).id;
 }
 
-const ROSTER_ORDER = ['PG', 'SG', 'SF', 'PF', 'C', '6TH', '7TH'];
+const ROSTER_ORDER = ['PG', 'SG', 'SF', 'PF', 'C', '6TH', '7TH', '8TH', '9TH'];
 
 // Puts players who aren't on any roster into the first empty slot of the team they played for.
 // Never moves or replaces anyone. entries: [{ team_id, player_id }] in priority order.

@@ -78,13 +78,15 @@ test('an owner or captain set on the site gets the team role and the Owner / Cap
 
   await api.updateTeam(db, team.id, { roster: { PG: 'Typed' } });
   const typed = await db.get("SELECT id FROM players WHERE discord_tag = 'Typed'");
-  await assert.rejects(api.addTeamStaff(db, team.id, { player_id: typed.id, role: 'owner' }), /not linked to a Discord account/);
+  await assert.rejects(api.addTeamStaff(db, team.id, { player_id: typed.id, role: 'owner' }), /has not logged in to the site with Discord yet/);
   await roster.addFreeAgent(db, { member: { id: '111', name: 'ann' } });
   const ann = await db.get("SELECT id, linked FROM (SELECT id, discord_id IS NOT NULL AS linked, discord_tag FROM players) p WHERE discord_tag = 'ann'");
   await assert.rejects(api.addTeamStaff(db, team.id, { player_id: ann.id, role: 'boss' }), /owner or captain/);
   await postMoves(client, ctx);
   posts.length = 0;
 
+  // A captain has to be on the team's roster.
+  await db.run("UPDATE roster_slots SET player_id = ? WHERE team_id = ? AND slot = 'SG'", ann.id, team.id);
   assert.deepEqual(await api.addTeamStaff(db, team.id, { player_id: ann.id, role: 'captain' }), [{ discord_id: '111', discord_name: 'ann', role: 'captain' }]);
   await postMoves(client, ctx);
   assert.deepEqual(roles, ['+team-role 111', '-owner-role 111', '+captain-role 111']);
@@ -92,7 +94,8 @@ test('an owner or captain set on the site gets the team role and the Owner / Cap
   roles.length = 0;
   assert.deepEqual(await api.removeTeamStaff(db, team.id, '111'), []);
   await postMoves(client, ctx);
-  assert.deepEqual(roles, ['-team-role 111', '-owner-role 111', '-captain-role 111']);
+  // Still on the roster, so the team role stays.
+  assert.deepEqual(roles, ['+team-role 111', '-owner-role 111', '-captain-role 111']);
   assert.deepEqual(posts, []); // staff changes are not transactions
 });
 

@@ -1,4 +1,4 @@
-// Roster management. Rosters live in roster_slots (seven slots per team), the same rows the site
+// Roster management. Rosters live in roster_slots (nine slots per team), the same rows the site
 // shows. The rule this file enforces: a player is on at most ONE team per league (one Premier
 // team and one G-League team is allowed; two teams in the same league never is).
 //

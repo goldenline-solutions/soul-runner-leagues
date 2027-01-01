@@ -646,7 +646,7 @@ export async function draftDesk(box) {
         <label>Draft starts (your time zone). It goes live by itself at this time.<input name="starts_at" type="datetime-local" value="${toLocalInput(d.starts_at)}"></label>
         <label>Deadline for players to take their name out (blank: until the draft starts)<input name="declare_by" type="datetime-local" value="${toLocalInput(d.declare_by)}"></label>
         <label>Seconds per pick<input name="pick_seconds" type="number" min="15" max="3600" value="${d.pick_seconds}"></label>
-        <label>Rounds (a team stops when its roster is full)<input name="rounds" type="number" min="1" max="7" value="${d.rounds}" ${editable ? '' : 'disabled'}></label>
+        <label>Rounds (a team stops when its roster is full)<input name="rounds" type="number" min="1" max="9" value="${d.rounds}" ${editable ? '' : 'disabled'}></label>
         <div><strong>Draft order</strong> <span class="muted small">The same order every round.${editable ? ' Drag a team by its handle to move it. Changes save by themselves.' : ''}</span>
           <ol class="order-edit" id="orderEdit">${d.order.map((id, i) => `<li data-id="${id}">${editable ? GRIP : ''}<span class="wish-n">${i + 1}</span><span>${esc(teamName(id))}</span>
             ${editable ? ORDER_TOOLS : ''}</li>`).join('')}</ol>

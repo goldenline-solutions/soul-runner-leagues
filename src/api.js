@@ -260,7 +260,7 @@ export async function register(db, body) {
       steamTag: required(body.steamTag, 'Steam Tag'),
       discordTag: required(body.discordTag, 'Discord Tag'),
       crewName: required(body.crewName, 'Crew Name'),
-      // Players 1-7: a Discord tag and the position(s) each one plays.
+      // Players 1-9: a Discord tag and the position(s) each one plays.
       roster: ROSTER_SLOTS.map((_, i) => ({
         slot: i + 1, discordTag: text(body.roster?.[i]?.discordTag, 64), positions: text(body.roster?.[i]?.positions, 40),
       })),

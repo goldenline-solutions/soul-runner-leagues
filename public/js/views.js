@@ -91,7 +91,7 @@ function thisWeekend() {
 // bottom of each league page so signing up is never more than one click away.
 const REGISTER_CARDS = [
   ['player', 'FREE AGENTS', 'Play this season', 'Sign up as a free agent and put your name in front of every team owner.', 'Register as a free agent'],
-  ['owner', 'TEAM OWNERS', 'Bring your crew', 'Register your team and its roster of up to seven players.', 'Register a team'],
+  ['owner', 'TEAM OWNERS', 'Bring your crew', 'Register your team and its roster of up to nine players.', 'Register a team'],
   ['sponsor', 'SPONSORS', 'Back the leagues', 'Put your brand or your name behind the Soul Runner community.', 'Become a sponsor'],
 ];
 
@@ -1164,7 +1164,7 @@ function registrationForms() {
       <form class="registration-form" data-register="owner"><div class="registration-grid">
         ${field('steamTag', 'Steam Tag')}${field('discordTag', 'Discord Tag')}${field('crewName', 'Crew Name')}
         <fieldset class="roster-fields"><legend>Roster</legend><div class="owner-roster">
-          ${[1, 2, 3, 4, 5, 6, 7].map(n => `<div class="owner-roster-row"><span class="pos" aria-hidden="true">${n}</span>
+          ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<div class="owner-roster-row"><span class="pos" aria-hidden="true">${n}</span>
             ${field(`roster${n - 1}`, `<span class="visually-hidden">Player ${n} </span>Discord Tag`, 'text', 'maxlength="64" placeholder="Discord Tag"')}
             ${field(`positions${n - 1}`, `<span class="visually-hidden">Player ${n} </span>Position(s)`, 'text', 'maxlength="40" placeholder="e.g. PG, SG"')}</div>`).join('')}
         </div></fieldset>

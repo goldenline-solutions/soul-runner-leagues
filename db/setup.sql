@@ -818,7 +818,13 @@ CREATE TABLE IF NOT EXISTS stat_cards (
 CREATE UNIQUE INDEX IF NOT EXISTS stat_cards_signup ON stat_cards (registration_id, seq) WHERE registration_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS stat_cards_player ON stat_cards (player_id);
 
-INSERT INTO _migrations (name) VALUES ('0001_init.sql'), ('0002_screenshots.sql'), ('0003_team_logos.sql'), ('0004_scrim_queue.sql'), ('0005_scrim_box_scores.sql'), ('0006_solo_queue.sql'), ('0007_solo_box_scores.sql'), ('0008_roster_management.sql'), ('0009_team_staff.sql'), ('0010_free_agent_removed.sql'), ('0011_roster_moves_posted.sql'), ('0012_staff_moves.sql'), ('0013_profile_claims.sql'), ('0014_profile_claim_requests.sql'), ('0015_player_aliases.sql'), ('0016_g_league.sql'), ('0017_player_photos.sql'), ('0018_player_archetypes.sql'), ('0019_player_scouting.sql'), ('0020_user_roles.sql'), ('0021_game_news.sql'), ('0022_scheduling.sql'), ('0023_past_seasons.sql'), ('0024_draft.sql'), ('0025_player_positions.sql'), ('0026_team_changes.sql'), ('0027_past_season_summaries.sql'), ('0028_signup_images.sql'), ('0029_signup_announced.sql'), ('0030_stat_cards.sql');
+-- ===== 0031_roster_nine.sql =====
+-- A roster holds nine players now: every team gets an 8TH and a 9TH slot after the first seven.
+INSERT INTO roster_slots (team_id, slot)
+  SELECT t.id, s.slot FROM teams t CROSS JOIN (VALUES ('8TH'), ('9TH')) AS s(slot)
+  ON CONFLICT DO NOTHING;
+
+INSERT INTO _migrations (name) VALUES ('0001_init.sql'), ('0002_screenshots.sql'), ('0003_team_logos.sql'), ('0004_scrim_queue.sql'), ('0005_scrim_box_scores.sql'), ('0006_solo_queue.sql'), ('0007_solo_box_scores.sql'), ('0008_roster_management.sql'), ('0009_team_staff.sql'), ('0010_free_agent_removed.sql'), ('0011_roster_moves_posted.sql'), ('0012_staff_moves.sql'), ('0013_profile_claims.sql'), ('0014_profile_claim_requests.sql'), ('0015_player_aliases.sql'), ('0016_g_league.sql'), ('0017_player_photos.sql'), ('0018_player_archetypes.sql'), ('0019_player_scouting.sql'), ('0020_user_roles.sql'), ('0021_game_news.sql'), ('0022_scheduling.sql'), ('0023_past_seasons.sql'), ('0024_draft.sql'), ('0025_player_positions.sql'), ('0026_team_changes.sql'), ('0027_past_season_summaries.sql'), ('0028_signup_images.sql'), ('0029_signup_announced.sql'), ('0030_stat_cards.sql'), ('0031_roster_nine.sql');
 
 -- ===== Season 1 data =====
 INSERT INTO leagues (id, name, season_name, blurb, sort) VALUES
@@ -1092,7 +1098,7 @@ INSERT INTO series (league_id, week_id, stage, slot, label, home_team_id, away_t
 UPDATE teams SET withdrawn = TRUE WHERE league_id = 'premier' AND name = 'Mexico';
 
 INSERT INTO roster_slots (team_id, slot)
-  SELECT t.id, s.slot FROM teams t CROSS JOIN (VALUES ('PG', 0), ('SG', 1), ('SF', 2), ('PF', 3), ('C', 4), ('6TH', 5), ('7TH', 6)) AS s(slot, ord) ORDER BY t.id, s.ord;
+  SELECT t.id, s.slot FROM teams t CROSS JOIN (VALUES ('PG', 0), ('SG', 1), ('SF', 2), ('PF', 3), ('C', 4), ('6TH', 5), ('7TH', 6), ('8TH', 7), ('9TH', 8)) AS s(slot, ord) ORDER BY t.id, s.ord;
 
 INSERT INTO series (league_id, week_id, stage, slot, label) VALUES
   ('premier', NULL, 'qf', 1, 'Quarterfinal 1'),

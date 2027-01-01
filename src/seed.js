@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-export const ROSTER_SLOTS = ['PG', 'SG', 'SF', 'PF', 'C', '6TH', '7TH'];
+export const ROSTER_SLOTS = ['PG', 'SG', 'SF', 'PF', 'C', '6TH', '7TH', '8TH', '9TH'];
 
 const LEAGUES = [
   {

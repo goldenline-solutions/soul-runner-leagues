@@ -26,6 +26,8 @@ async function league({ bOpen = 1, everyoneIn = false } = {}) {
   const seat = async (team, slots, prefix) => {
     for (const [i, slot] of slots.entries()) await db.run('UPDATE roster_slots SET player_id = ? WHERE team_id = ? AND slot = ?', await add(`${prefix}${i + 1}`), team.id, slot);
   };
+  // These drafts are written for rosters of seven: the 8th and 9th slots are left out.
+  await db.run("DELETE FROM roster_slots WHERE slot IN ('8TH', '9TH')");
   const SLOTS = ['PG', 'SG', 'SF', 'PF', 'C', '6TH', '7TH'];
   await seat(A, SLOTS.slice(0, 5), 'a');
   await seat(B, SLOTS.slice(0, 7 - bOpen), 'b');
