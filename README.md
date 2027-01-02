@@ -550,6 +550,8 @@ they can usually play (the Scheduling page's weekly grid, required), and up to s
 screenshots. Code: `src/signup.js` (rules), `public/js/signup.js` (the form),
 `migrations/0028_signup_images.sql`.
 
+Team (owner) registration is closed unless `TEAM_SIGNUP=1` is set on the site: the team card and form are hidden and the server refuses the form. Players and sponsors are not affected.
+
 **It is off unless `SIGNUP=1`**; without it the page keeps the old free agent form. To turn it
 on for the league: add `SIGNUP=1` to the Vercel project and to `.env`, restart the bot, and run
 `/signup setup channel:#channel` in Discord (or set `SIGNUP_CHANNEL_ID`). New profile claim

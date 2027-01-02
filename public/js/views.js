@@ -99,7 +99,7 @@ function registerCards(heading = 'Join the Leagues') {
   return `<section class="section" aria-label="Registration">
     <div class="section-head"><div><span class="eyebrow">REGISTRATION IS OPEN</span><h2>${heading}</h2></div>
       <a class="promo-link ghost" href="#players">Player registration</a></div>
-    <div class="card-grid">${REGISTER_CARDS.map(([form, eyebrow, title, copy, cta]) => `<a class="link-card register-card" href="${form === 'player' ? '#players' : `#partners?form=${form}`}">
+    <div class="card-grid">${REGISTER_CARDS.filter(([form]) => form !== 'owner' || store.data.me.team_signup).map(([form, eyebrow, title, copy, cta]) => `<a class="link-card register-card" href="${form === 'player' ? '#players' : `#partners?form=${form}`}">
       <span class="eyebrow">${eyebrow}</span><strong>${title}</strong><span class="link-card-copy">${copy}</span>
       <span class="link-card-cta">${cta} <span aria-hidden="true">→</span></span></a>`).join('')}</div>
   </section>`;
@@ -1190,7 +1190,7 @@ export function registration(_id, query) {
     ${have}
     ${REG_NOTE}
     ${registrationForms().player}
-    <p class="muted reg-other">Registering a team or interested in sponsoring? Use the <a href="#partners">team and sponsor forms</a>.</p>
+    <p class="muted reg-other">${store.data.me.team_signup ? 'Registering a team or interested in sponsoring? Use the <a href="#partners">team and sponsor forms</a>.' : 'Interested in sponsoring? Use the <a href="#partners?form=sponsor">sponsor form</a>. Team registration is closed for now.'}</p>
   </div>`;
 }
 
@@ -1199,8 +1199,10 @@ export function partners(_id, query) {
   return `<div class="panel"><div class="page-head"><h2>Team &amp; Sponsor Registration</h2>
       <nav class="seg" aria-label="Registration type">${PARTNER_FORMS.map(([k, label]) =>
         `<a href="#partners?form=${k}" ${k === current ? 'class="active" aria-current="page"' : ''}>${label}</a>`).join('')}</nav></div>
-    ${REG_NOTE}
-    ${registrationForms()[current]}
+    ${current === 'owner' && !store.data.me.team_signup
+      ? '<section class="registration-section"><h3>Owner Registration</h3><p role="status">Team registration is closed for now. Players can still register.</p></section>'
+      : `${REG_NOTE}
+    ${registrationForms()[current]}`}
     <p class="muted reg-other">Want to play? Use the <a href="#players">player registration</a> page.</p>
   </div>`;
 }
@@ -1219,7 +1221,7 @@ partners.after = registration.after = el => {
     e.preventDefault();
     const kind = form.dataset.register;
     const data = formData(form);
-    if (kind === 'owner') data.roster = [0, 1, 2, 3, 4, 5, 6].map(i => ({ discordTag: data[`roster${i}`], positions: data[`positions${i}`] }));
+    if (kind === 'owner') data.roster = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => ({ discordTag: data[`roster${i}`], positions: data[`positions${i}`] }));
     const msg = $('.msg', form);
     const button = $('button', form);
     button.disabled = true;

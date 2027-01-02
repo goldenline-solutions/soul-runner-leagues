@@ -47,6 +47,8 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
   const signups = signup.signupOn(env);
   // 2K stat cards on profiles (src/statcards.js) are off unless STAT_CARDS=1.
   const cards = statcards.statCardsOn(env);
+  // Team (owner) registration is closed unless TEAM_SIGNUP=1. Players and sponsors are not affected.
+  const teamSignups = env.TEAM_SIGNUP === '1';
 
   // [method, pattern, handler, options]. Handlers receive ctx and return JSON-able data.
   const routes = [
@@ -55,7 +57,7 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
       return api.bootstrap(db, {
         admin: ctx.admin, userId: auth.userId(ctx.cookies), discordLogin: discord.enabled,
         roleTeams: access.teams, roleLogin: discord.roles, adminVia: ctx.adminVia, rolesExpired: access.expired,
-        scheduling: scheduling ? { tz, staffTeams: access.staffTeams } : null, drafting, signup: signups, statCards: cards,
+        scheduling: scheduling ? { tz, staffTeams: access.staffTeams } : null, drafting, signup: signups, statCards: cards, teamSignup: teamSignups,
       });
     }],
     ['GET', /^\/api\/games\/(\d+)$/, ctx => api.gameDetail(db, id(ctx.params[0]))],
@@ -91,7 +93,10 @@ export function createApp({ db, env = process.env, fetchImpl = fetch }) {
         }
         await signup.saveSignup(db, ctx.body);
         return { ok: true, invite: signup.inviteUrl(env) };
-      } else await api.register(db, ctx.body);
+      } else {
+        if (ctx.body.kind === 'owner' && !teamSignups) throw new UserError('Team registration is closed for now. Players can still register.', 403);
+        await api.register(db, ctx.body);
+      }
       return { ok: true };
     }, { maxBody: signup.BODY_MAX_BYTES }],
 

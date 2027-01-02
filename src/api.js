@@ -44,7 +44,7 @@ async function getSetting(db, key) {
 // roleTeams: teams this person manages through their Discord roles. adminVia: 'password', 'discord' or null.
 // scheduling: { tz, staffTeams } when the scheduling pages are on (src/schedule.js), else null.
 // drafting: the draft page is on (src/draft.js).
-export async function bootstrap(db, { admin, userId = null, discordLogin = false, roleTeams = [], roleLogin = false, adminVia = admin ? 'password' : null, rolesExpired = false, scheduling = null, drafting = false, signup = false, statCards = false }) {
+export async function bootstrap(db, { admin, userId = null, discordLogin = false, roleTeams = [], roleLogin = false, adminVia = admin ? 'password' : null, rolesExpired = false, scheduling = null, drafting = false, signup = false, statCards = false, teamSignup = false }) {
   const user = userId ? await db.get('SELECT discord_id, discord_name FROM users WHERE id = ?', userId) : null;
   const count = sql => db.get(`SELECT COUNT(*)::int AS n FROM ${sql}`).then(r => r.n);
   // Everything else is read at the same time: one wait, not one per query.
@@ -96,6 +96,7 @@ export async function bootstrap(db, { admin, userId = null, discordLogin = false
       signup: Boolean(signup), // the Registration page has the player sign-up form (src/signup.js)
       // Only when 2K stat cards are on (src/statcards.js): profiles and the Registered Players page show them.
       ...(statCards ? { stat_cards: true } : {}),
+      ...(teamSignup ? { team_signup: true } : {}),
       // Logged in with a sign-up of their own: { status: 'approved' | 'new', league }.
       ...(registration ? { registration } : {}),
       // Commissioners only: open profile claims and new registrations, for the menu.
